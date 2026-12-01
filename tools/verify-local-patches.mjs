@@ -137,10 +137,10 @@ const CHECKS = [
   { group: '14 塔露拉S3特效', label: 'blast 以 heatwave 收尾', file: 'public/js/render/vfx/skills.js', pattern: /ends: 'heatwave'/ },
   { group: '14 塔露拉S3特效', label: 'lanes.js heatwaveLanes 渲染', file: 'public/js/render/vfx/lanes.js', pattern: /export function heatwaveLanes/ },
   // ── 15. 播报到 QQ 群开关（自研，2026-11-16 首次上线；0.4.1 同步时整块丢失，2026-12-01 重新补回）──
-  { group: '15 群播报开关', label: 'Room 的 announceGroup 字段（默认开）', file: 'server/lobby.js', pattern: /this\.announceGroup = true/ },
+  { group: '15 群播报开关', label: 'Room 的 announceGroup 字段（默认关，2026-12-01）', file: 'server/lobby.js', pattern: /this\.announceGroup = false/ },
   { group: '15 群播报开关', label: 'C2S room.setAnnounceGroup 分发', file: 'server/lobby.js', pattern: /case 'room\.setAnnounceGroup'/ },
-  { group: '15 群播报开关', label: 'toState 关掉时才带 announceGroup', file: 'server/lobby.js', pattern: /this\.announceGroup === false \? \{ announceGroup: false \}/ },
-  { group: '15 群播报开关', label: '/api/admin/rooms 暴露 announceGroup（群机器人读）', file: 'server/http/routes.js', pattern: /announceGroup: r\.announceGroup !== false/ },
+  { group: '15 群播报开关', label: 'toState 打开时才带 announceGroup', file: 'server/lobby.js', pattern: /this\.announceGroup === true \? \{ announceGroup: true \}/ },
+  { group: '15 群播报开关', label: '/api/admin/rooms 暴露 announceGroup（默认 false）', file: 'server/http/routes.js', pattern: /announceGroup: r\.announceGroup === true/ },
   { group: '15 群播报开关', label: '房间 ⚙ 同盟设置里的开关组件', file: 'public/js/screens/room.js', pattern: /AnnounceGroupToggle/ },
   { group: '15 群播报开关', label: '客户端发 room.setAnnounceGroup', file: 'public/js/screens/room.js', pattern: /request\('room\.setAnnounceGroup'/ },
   { group: '15 群播报开关', label: '协议放行 room.setAnnounceGroup（{on: bool}）', file: 'shared/protocol.js', pattern: /'room\.setAnnounceGroup': \{ on: isBool \}/ },

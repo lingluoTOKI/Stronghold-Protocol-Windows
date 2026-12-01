@@ -235,8 +235,8 @@ export function createRequestHandler({ accounts = null, serveStatic, health, log
           audience: connected.length ? 'live' : 'away',
           awaySec: away.length ? Math.round(Math.max(...away) / 1000) : 0,
           hostId: r.hostId || null,
-          // 改编版自研：房主关掉「播报到 QQ 群」后为 false，群机器人读这个字段跳过这间房
-          announceGroup: r.announceGroup !== false,
+          // 改编版自研：房主打开「播报到 QQ 群」后为 true（默认 false），群机器人读这个字段决定播不播
+          announceGroup: r.announceGroup === true,
         });
       }
       sendJson(req, res, 200, { ok: true, count: out.length, rooms: out });

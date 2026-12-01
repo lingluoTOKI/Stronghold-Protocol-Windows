@@ -181,15 +181,15 @@ export function aiLastOption(room, myId) {
 
 /**
  * The co-op room option 「播报到 QQ 群」 (改编版自研, 2026-11-16; room.setAnnounceGroup): whether the group bot may announce
- * this room. On unless the room says otherwise; the host switches it before the match, and it locks once the match runs.
- * null in a solo room (never announced).
+ * this room. Off unless the host turned it on (2026-12-01: 默认关闭); the host switches it before the match, and it locks
+ * once the match runs. null in a solo room (never announced).
  * @param {any} room room.state payload
  * @param {any} myId
  * @returns {{ on: boolean, editable: boolean } | null}
  */
 export function announceGroupOption(room, myId) {
   if (!room || room.mode === 'solo') return null;
-  return { on: room.announceGroup !== false, editable: room.hostId != null && room.hostId === myId && !room.inMatch };
+  return { on: room.announceGroup === true, editable: room.hostId != null && room.hostId === myId && !room.inMatch };
 }
 
 /** Spectator handover in an original-content co-op room of any official version, with a host opt-in. */export function aiTakeoverOption(room, myId) {
@@ -494,7 +494,7 @@ function AiLastToggle({ option, busy, onToggle }) {
 function AnnounceGroupToggle({ option, busy, onToggle }) {
   if (!option) return null;
   return html`<div class="ailast">
-    <${Tooltip} text=${t('关掉之后，这间房即使还有空位也不会被机器人播报到 QQ 群；开始模拟后锁定。')}>
+    <${Tooltip} text=${t('默认关闭。打开之后，这间房有空位时才会被机器人播报到 QQ 群；开始模拟后锁定。')}>
       <button type="button" role="switch" aria-checked=${option.on ? 'true' : 'false'} data-testid="room-opt-announce-group"
           class=${`dpick__opt ailast__opt${option.on ? ' is-active' : ''}`} disabled=${!option.editable || !!busy}
           onClick=${() => option.editable && onToggle(!option.on)}>

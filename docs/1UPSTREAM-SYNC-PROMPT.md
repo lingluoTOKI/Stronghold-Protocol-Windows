@@ -61,9 +61,9 @@
     - 结果：`data/versions/act3autochess-v3_1/stages.json` 从 12 键扩到 **44 键**（12 m + 20 h07 + 12 h08，全 19×21）。
     - **重建命令**：`node tools/build-data.mjs --version "act3autochess@V3_1"`（**必须带 `@`**，写成 `act3autochess-v3_1` 报 `unknown version`）。
     - 合并 `tools/build-data.mjs` 时若上游重写了 `buildStages`，**必须把 h07/h08 遍历接回去**，否则重新构建会退回 12 键、Boss 再次站到错误地形上。
-12. **「播报到 QQ 群」房间开关（2026-12-01 补实现，务必逐个落点对）**：同盟房 ⚙ 同盟设置里的房主开关，默认开，关掉后群机器人不播报这间房。**它不是被上游合并吞掉的，是历史上只写过公告、代码从来没实现过**（`git log -S "播报到 QQ 群" --all` 只有公告提交命中），所以同步时没有任何上游冲突会提醒你，只能靠这份清单和校验器第 15 组。
-    - 八个落点：`shared/protocol.js` `'room.setAnnounceGroup': { on: isBool }`（**漏这里客户端直接被 `BAD_MSG` 拒**）→ `server/lobby.js` `this.announceGroup = true` / `toState()` 的 `this.announceGroup === false ? { announceGroup: false } : {}` / `setAnnounceGroup()` / dispatch 的 `case 'room.setAnnounceGroup'` → `server/http/routes.js` `/api/admin/rooms` 的 `announceGroup: r.announceGroup !== false` → `public/js/screens/room.js` 的 `announceGroupOption()` + `AnnounceGroupToggle` + `RoomOptions` 两个 prop → 四个语言包的 `播报到 QQ 群` 与提示文案。
-    - 语义：默认开（默认 `room.state` 不变）、solo 房 `BAD_TARGET`、房主专属、开局后 `ROOM_STARTED`、改完**不重置他人 ready**。
+12. **「播报到 QQ 群」房间开关（2026-12-01 补实现，务必逐个落点对）**：同盟房 ⚙ 同盟设置里的房主开关，**默认关**，只有房主手动打开后群机器人才会播报这间房。**它不是被上游合并吞掉的，是历史上只写过公告、代码从来没实现过**（`git log -S "播报到 QQ 群" --all` 只有公告提交命中），所以同步时没有任何上游冲突会提醒你，只能靠这份清单和校验器第 15 组。
+    - 八个落点：`shared/protocol.js` `'room.setAnnounceGroup': { on: isBool }`（**漏这里客户端直接被 `BAD_MSG` 拒**）→ `server/lobby.js` `this.announceGroup = false` / `toState()` 的 `this.announceGroup === true ? { announceGroup: true } : {}` / `setAnnounceGroup()` / dispatch 的 `case 'room.setAnnounceGroup'` → `server/http/routes.js` `/api/admin/rooms` 的 `announceGroup: r.announceGroup === true` → `public/js/screens/room.js` 的 `announceGroupOption()` + `AnnounceGroupToggle` + `RoomOptions` 两个 prop → 四个语言包的 `播报到 QQ 群` 与提示文案。
+    - 语义：默认关（默认 `room.state` 不变，打开时才带 `announceGroup: true`）、solo 房 `BAD_TARGET`、房主专属、开局后 `ROOM_STARTED`、改完**不重置他人 ready**。
     - 测试 `test/lobby-announce-group.test.js`（5 项）与校验器第 15 组（8 项）都在，**别删**。
 
 **执行流程（一步步来，每步给我看结果）**

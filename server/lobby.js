@@ -417,11 +417,12 @@ export class Room {
     // [ASSUMED] Remake cooperation option, approved 2026-10-24; host opt-in before the match.
     this.aiTakeoverEnabled = false;
     /**
-     * 改编版自研：「播报到 QQ 群」 (room.setAnnounceGroup, 2026-11-16). The co-op room's host may stop the group bot from
-     * announcing this room; on by default, locked once the match starts (kept across matches). room.state omits the key
-     * unless it is off, so a default room's frame stays identical; the bot reads it from /api/admin/rooms.
+     * 改编版自研：「播报到 QQ 群」 (room.setAnnounceGroup, 2026-11-16). The co-op room's host opts this room into the group
+     * bot's announcements; **off by default** (2026-12-01, 用户拍板), locked once the match starts (kept across matches).
+     * room.state omits the key unless it is on, so a default room's frame stays identical; the bot reads it from
+     * /api/admin/rooms.
      */
-    this.announceGroup = true;
+    this.announceGroup = false;
     /**
      * 「不限时」 (room.setSoloUnlimited, DESIGN §35.23.10; a timed solo only, off by default): the match is built with
      * opts.soloUnlimited. room.state omits the key unless this is true.
@@ -528,7 +529,7 @@ export class Room {
       bossHp: this.bossHp ?? BOSS_HP_DEFAULT,
       aiPicksLast: this.aiPicksLast,
       // 改编版自研：「播报到 QQ 群」关掉时才带这个键，默认房间的 room.state 保持原样
-      ...(this.announceGroup === false ? { announceGroup: false } : {}),
+      ...(this.announceGroup === true ? { announceGroup: true } : {}),
       inMatch: !!this.match,
       seats: this.seats.map((s) => (s
         ? { seat: s.seat, playerId: s.playerId, name: s.name, isBot: s.isBot, ready: s.ready, connected: s.connected && !s.left,
@@ -1484,9 +1485,9 @@ export class Lobby {
   }
 
   /**
-   * 改编版自研：「播报到 QQ 群」 (room.setAnnounceGroup, 2026-11-16). Host-only, co-op rooms, before the match: off stops
-   * the group bot's announcements of this room (it reads the flag from /api/admin/rooms). On is the default, so turning it
-   * back on just clears the flag.
+   * 改编版自研：「播报到 QQ 群」 (room.setAnnounceGroup, 2026-11-16). Host-only, co-op rooms, before the match: on lets the
+   * group bot announce this room (it reads the flag from /api/admin/rooms). Off is the default (2026-12-01), so turning it
+   * back off just clears the flag.
    */
   setAnnounceGroup(session, { on }) {
     const room = this.roomOf(session);
@@ -1496,7 +1497,7 @@ export class Lobby {
     if (room.match) return fail(ERR.ROOM_STARTED);
     if (room.mode === 'solo') return fail(ERR.BAD_TARGET, 'solo rooms are never announced');
     this.dropReplay(room, session.playerId);
-    const next = on !== false;
+    const next = on === true;
     if (room.announceGroup !== next) {
       room.announceGroup = next;
       // The switch decides nothing about the match, so the other doctors stay ready.
