@@ -205,7 +205,8 @@ const CHECKS = [
   { group: '20 主题盟约环', label: 'applyUiTheme 里应用主题环', file: 'public/js/uiTheme.js', pattern: /applyBondRings\(root, pack, key\)/ },
   { group: '20 主题盟约环', label: '主题环背景优先于规程 mint 环', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite \.bond__core,/ },
   { group: '20 主题盟约环', label: '主题下只关掉中心盘（分段环保留）', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite \.bond__core::before \{ content: none/ },
-  { group: '20 主题盟约环', label: '分段/进度环按主题色遮罩画回', file: 'public/css/screens/game-reghud.css', pattern: /mask: var\(--bond-frame\) center \/ 100% 100% no-repeat/ },
+  { group: '20 主题盟约环', label: '分段/进度环原图保留（filter 调色，不遮罩）', file: 'public/css/screens/game-reghud.css', pattern: /filter: var\(--pf-bond-tint/ },
+  { group: '20 主题盟约环', label: '主题色调由 skinLightColor 换算', file: 'public/js/uiTheme.js', pattern: /function bondRingTint/ },
   { group: '20 主题盟约环', label: '激活图标亮 / 未激活暗', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite:not\(\.is-active\) \.bond__icon/ },
 
   // ── 21. 官方主题配色（2026-12-01 补） ─────────────────────────

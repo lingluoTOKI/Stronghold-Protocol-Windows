@@ -446,20 +446,20 @@
 :root[data-pf-bonds] .bond.is-sprite.is-active .bond__core,
 :root[data-pf-bonds] .bond.is-active .bond__core { background: var(--pf-bond-on) center / 129% 129% no-repeat; box-shadow: none; }
 :root[data-pf-bonds] .bond.is-sprite .bond__core::before { content: none; background: none; }
-/* The 规程 ring is NOT decoration: its segments are the member progress toward the first threshold (bond.css
-   .bond__disc::before / --bond-frame), so switching it off for the pack's disc also switched off the 提示, and the
-   rack read as a plain blue button (the owner, 2026-12-01 「为什么没有那种边框提示符号了」). Draw the same sprite
-   back on top of the pack's disc as a MASK filled with the theme's own accent, so the segments and the lit split
-   keep working and the colour is the pack's, not the mint. */
+/* The 规程 ring is NOT decoration: `--bond-frame` is the sprite of the moment (bondFrame picks 0_2 / 1_2 / 2_2 …) and
+   the LIT segments are the member count toward the first threshold, so switching it off for the pack's disc also
+   switched off the 提示 (the owner, 2026-12-01 「为什么没有那种边框提示符号了」). Keep the sprite itself — its lit
+   and unlit segments differ in brightness, not in outline, so a mask (`mask: var(--bond-frame)`) filled with one
+   colour flattens them to a full ring and the count reads wrong 「你这也不是根据数量来的啊」. Instead the sprite is
+   drawn as-is and only its colour is moved to the theme's accent: uiTheme.js applyBondRings sets `--pf-bond-tint`
+   (hue-rotate from mint + a saturation step) from the pack's own skinLightColor. */
 :root[data-pf-bonds] .bond.is-sprite .bond__disc::before {
   content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
   width: var(--bond-frame-size); height: var(--bond-frame-size);
-  background: var(--sp-c-skin-light, #00D2FF);
-  -webkit-mask: var(--bond-frame) center / 100% 100% no-repeat;
-  mask: var(--bond-frame) center / 100% 100% no-repeat;
+  background: var(--bond-frame) center / 100% 100% no-repeat;
+  filter: var(--pf-bond-tint, hue-rotate(31deg) saturate(1.3) brightness(1.04));
+  opacity: .95;
 }
-:root[data-pf-bonds] .bond.is-sprite.is-active .bond__disc::before { background: var(--sp-c-bond-icon, #69FDFF); }
-:root[data-pf-bonds] .bond.is-sprite.is-empty-progress .bond__disc::before { background: rgba(255, 255, 255, .3); }
 :root[data-pf-bonds] .bond.is-sprite.is-frame-missing .bond__disc::before { content: none; }
 :root[data-pf-bonds] .bond.is-sprite.is-active:not(.is-disabled) .bond__icon,
 :root[data-pf-bonds] .bond.is-active .bond__icon { filter: brightness(0) invert(1) drop-shadow(0 0 .015rem rgba(186, 236, 255, .85)); }

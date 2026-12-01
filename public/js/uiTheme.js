@@ -974,6 +974,37 @@ function applySlotAspects(root, pack, key) {
 }
 
 /**
+ * The 规程 bond ring sprite is mint (#17F9B7): a hue rotation turns it into the pack's accent without touching the
+ * lit/unlit segment brightness the member count reads from. `--pf-bond-tint` is that filter; a colour-less pack keeps
+ * the mint ring.
+ * @param {Record<string, string> | null | undefined} colors
+ * @returns {string}
+ */
+function bondRingTint(colors) {
+  const hex = String(colors?.skinLightColor || colors?.bondIconColor || '').replace('#', '');
+  if (!/^[0-9a-f]{6}/i.test(hex)) return '';
+  const r = parseInt(hex.slice(0, 2), 16) / 255;
+  const g = parseInt(hex.slice(2, 4), 16) / 255;
+  const b = parseInt(hex.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return '';
+  const sat = d / (1 - Math.abs(2 * l - 1));
+  let hue;
+  if (max === r) hue = 60 * (((g - b) / d) % 6);
+  else if (max === g) hue = 60 * ((b - r) / d + 2);
+  else hue = 60 * ((r - g) / d + 4);
+  if (hue < 0) hue += 360;
+  let delta = hue - 160;                       // the frame sprite's own hue
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  const saturate = Math.min(2.4, Math.max(0.7, sat * 1.6)).toFixed(2);
+  return `hue-rotate(${delta.toFixed(0)}deg) saturate(${saturate}) brightness(1.04)`;
+}
+
+/**
  * The selected official pack's bond-disc rings (bondicon/bond_icon_view_item: sprites/bg_active / bg_inactive), on the
  * root so EVERY bond disc takes them — the top strip, the bond popup's header disc, the 本局信息 rows, the team panel
  * and the 编队 screen — not only the strip's own container, which is what `.gm__bonds--pf` reached (the owner,
@@ -984,6 +1015,7 @@ async function applyBondRings(root, pack, key) {
   try {
     root.style.removeProperty('--pf-bond-on');
     root.style.removeProperty('--pf-bond-off');
+    root.style.removeProperty('--pf-bond-tint');
     root.removeAttribute('data-pf-bonds');
     if (!pack) return;
     const row = officialThemeById(pack.id);
@@ -999,6 +1031,8 @@ async function applyBondRings(root, pack, key) {
     if (!on || !off || appliedKey !== key) return;
     root.style.setProperty('--pf-bond-on', `url("${on}")`);
     root.style.setProperty('--pf-bond-off', `url("${off}")`);
+    const tint = bondRingTint(pack.colors);
+    if (tint) root.style.setProperty('--pf-bond-tint', tint);
     root.setAttribute('data-pf-bonds', '1');
   } catch { /* a stub root or a failed manifest leaves the 规程 rings: the theme switch must not break */ }
 }
