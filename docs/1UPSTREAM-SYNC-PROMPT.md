@@ -5,7 +5,7 @@
 >
 > 用法：复制下面 `✂` 分隔线之间的全部内容，发给接手的 AI；它缺上下文时再去读交接文档。
 >
-> 最后更新：**2026-11-25**（基线对齐上游 `dev` 至 `c7cea5a9`（11-23），本地 HEAD `2460aefe`，与 `upstream/dev` 零遗漏；本轮起有自动同步脚本 `deploy/auto-sync-upstream.ps1`）
+> 最后更新：**2026-12-01**（基线对齐上游 `v0.4.1` = `3af8a386`，合并提交 `d31a3fbbd`，已上线并推 `origin/main`；独有功能 **12 项**、校验器 **70 项**）
 
 ---
 
@@ -34,13 +34,13 @@
 **最高原则（冲突时的取舍顺序）**
 
 1. **上游内容全量同步、零遗漏**：上游 `dev` 的每一个 commit、每一处机制/数据/渲染/修复都要合进来。`server/sim/**`、`tools/build-data.mjs`、`data/**`、`public/js/render/**` 一律**以上游为准**，不得用旧实现覆盖上游新逻辑。
-2. **我的独有功能一个都不能丢、不能被改坏**（清单见下，共 **11 项**）。它们以外挂/补丁方式叠在上游上，冲突时要把「钩子调用点」重新接回上游新代码，而不是删掉。
+2. **我的独有功能一个都不能丢、不能被改坏**（清单见下，共 **12 项**）。它们以外挂/补丁方式叠在上游上，冲突时要把「钩子调用点」重新接回上游新代码，而不是删掉。
 3. **零莱茵生命资料片**：判据是搜代码符号 `rhineEnabled` / `dataProfile`，应为**零命中**。**不要**搜 `rhine` 关键词——上游官方干员 kit 里大量出现「莱茵生命」groupId（`op-slent2.js`、`op-ifrit.js`、`chess_char_6_11-mlyss.js` 等），那不是要剥离的东西。
 4. **锁定数值不要动**：`data/config.json` 的 `economy.deployCap = 8`；开局 BAN 用官服基础值（FUNNY 0/1，NORMAL/HARD/ABYSS 3/4，TRAINING 0/0），五人核心少 1、六人核心少 2（`shared/openingBans.js`，训练不减、最低 0）。
 5. **别擅自提交或部署**：做完 `node --check`、`npm run check:imports`、本地起服冒烟即可；`npm run ci` 与 `npm run golden` 可以跑（结果我会看），但**不要**擅自 `commit`、`push`，改完把报告给我，我验收后再统一提交部署。
 6. **部署铁律**（供判断，本轮不执行）：绝不动服务器 `node_modules` 和 `public/assets`；改了 `server/` 或 `shared/` 需 `systemctl restart stronghold`。
 
-**我必须保留的 11 项独有功能及代码落点（合并后逐项 grep 自检）**
+**我必须保留的 12 项独有功能及代码落点（合并后逐项 grep 自检）**
 
 1. **六人房全套**：`shared/constants.js` `MAX_SEATS=6`；`server/match/choices.js` `largeRoomBountyCards`（≥5 人悬赏在基础 6 张上补 I/II/II 三档凑 **9 张**）；`shared/openingBans.js` + `server/match/gamedata.js`（五人少 1 / 六人少 2 BAN；六人 Boss 共享血池 = 四人基准 ×200%，并与上游按存活人数缩放叠加）；`server/match/match/phases.js` `SIX_PLAYER_BEACON_ROUNDS={10,12,14}`（R10/R12/R14 每位存活玩家发信标，R14 领完立即转干员并进商店）。
 2. **1×/2×/4× 战斗倍速**：`public/js/battle/runner.js`（`cycleSpeed`）+ `public/js/ui/hud.js` `SpeedButton`（非默认 2× 时高亮）。要求切换丝滑。
@@ -61,23 +61,27 @@
     - 结果：`data/versions/act3autochess-v3_1/stages.json` 从 12 键扩到 **44 键**（12 m + 20 h07 + 12 h08，全 19×21）。
     - **重建命令**：`node tools/build-data.mjs --version "act3autochess@V3_1"`（**必须带 `@`**，写成 `act3autochess-v3_1` 报 `unknown version`）。
     - 合并 `tools/build-data.mjs` 时若上游重写了 `buildStages`，**必须把 h07/h08 遍历接回去**，否则重新构建会退回 12 键、Boss 再次站到错误地形上。
+12. **「播报到 QQ 群」房间开关（2026-12-01 补实现，务必逐个落点对）**：同盟房 ⚙ 同盟设置里的房主开关，默认开，关掉后群机器人不播报这间房。**它不是被上游合并吞掉的，是历史上只写过公告、代码从来没实现过**（`git log -S "播报到 QQ 群" --all` 只有公告提交命中），所以同步时没有任何上游冲突会提醒你，只能靠这份清单和校验器第 15 组。
+    - 八个落点：`shared/protocol.js` `'room.setAnnounceGroup': { on: isBool }`（**漏这里客户端直接被 `BAD_MSG` 拒**）→ `server/lobby.js` `this.announceGroup = true` / `toState()` 的 `this.announceGroup === false ? { announceGroup: false } : {}` / `setAnnounceGroup()` / dispatch 的 `case 'room.setAnnounceGroup'` → `server/http/routes.js` `/api/admin/rooms` 的 `announceGroup: r.announceGroup !== false` → `public/js/screens/room.js` 的 `announceGroupOption()` + `AnnounceGroupToggle` + `RoomOptions` 两个 prop → 四个语言包的 `播报到 QQ 群` 与提示文案。
+    - 语义：默认开（默认 `room.state` 不变）、solo 房 `BAD_TARGET`、房主专属、开局后 `ROOM_STARTED`、改完**不重置他人 ready**。
+    - 测试 `test/lobby-announce-group.test.js`（5 项）与校验器第 15 组（8 项）都在，**别删**。
 
 **执行流程（一步步来，每步给我看结果）**
 
 0. **先满足前置条件 A/B/C**，确认 `git status --porcelain` 只剩可忽略项。
 1. `git fetch upstream dev`，记录上游最新 commit；用 `git merge-base --is-ancestor <上游最新> HEAD` 和 `git log --oneline HEAD..<上游最新>` 确认**哪些是上游新 commit**（同步前先告诉我数量和标题）。**不要拉 master。**
-   - 2026-11-25 基线：`upstream/dev` = `c7cea5a9`，本地已**零遗漏**（`is-ancestor` 退出码 0，领先 / 落后 0）。下次同步从 0 个待合提交起步。
+   - 2026-12-01 基线：`upstream/v0.4.1` = `3af8a386`（= `upstream/dev`），本地已合入（合并提交 `d31a3fbbd`，`origin/main` = `5b3bd2679`），**零遗漏**。下次同步从 0 个待合提交起步。
    - **自动同步脚本**（Windows 本机，在仓库根执行）：
      - 只看有没有更新：`pwsh -NoProfile -File deploy\auto-sync-upstream.ps1 -DryRun`
      - 同步到新分支并自检（冲突即停、不自动解）：`pwsh -NoProfile -File deploy\auto-sync-upstream.ps1`
      - 同步 + 自检 + 部署上线 + 推 GitHub：`... -Deploy -Push`（部署前后自动备份，健康检查失败自动回滚）
      - 只发布一条公告：`... -AnnounceFile docs\announcements\<日期>.json`
-     - 脚本仍要求工作区干净、冲突为零、62 项校验全过、golden 全绿才部署；任何一步失败都会停在原地并保留分支。
+     - 脚本仍要求工作区干净、冲突为零、70 项校验全过、golden 全绿才部署；任何一步失败都会停在原地并保留分支。
 2. 从当前分支新建同步分支（如 `sync/upstream-<版本号>`），不要直接在 `sync/upstream-0.4.0` 上动。
 3. 合入上游（merge 或按 commit cherry-pick）。**先打备份标签**（`git tag -f pre-sync-<版本> HEAD`），建议 `git merge --no-commit --no-ff <上游最新>` 先看冲突面。逐文件解决：
    - `server/sim/**`、`tools/**`、`public/js/render/**`、官方数据 → 采用上游，再把独有钩子接上；
    - 独有文件（`chat.js`、`openingBans.js`、`monitor.html`/`monitor.js`、`announcements*`、`server/http/proxy.js`、launcher/打包脚本、3 个 bat）→ 保留本地；
-   - 交叠文件 → 以上游新逻辑为底，把 11 项补丁重新合入。
+   - 交叠文件 → 以上游新逻辑为底，把 12 项补丁重新合入。
    - 实操提示：冲突多半是**双方各自新增**（`.gitignore` 各加一条、`protocol.js` 各加消息名），**两边都保留**，不要二选一。
    - 解决完必须全局搜残留：`git grep -n -E "^(<<<<<<<|>>>>>>>)"`（应为空）。**只 `git add` 不等于解干净。**
    - **自动合并 ≠ 没被吞**：两边改同一文件不同区域时 Git 会静默合并，可能把钩子挤掉。每个交叠文件都要人工确认「上游新逻辑」和「我的钩子」都在（`gamedata.js` 我的 BAN 与上游新方法并存、`phases.js` 我的信标与上游 `bossPairs` 并存）。
@@ -88,11 +92,11 @@
 6. 自检：改动过的 js 跑 `node --check`、`npm run check:imports`；本地 `PORT=31xx SP_ADMIN_TOKEN=test` 起服，curl 冒烟 `/healthz`（版本号应为新版本）、`/api/online`、`/api/announcements`、admin 鉴权（无 token 403 / `?token=` 200）。浏览器侧由我本人验证。
    - `check:imports` 有 3 条 `server/sim/nodeData.js` 的 `[sim-node]` 违规是**上游既有、被上游白名单认可的**，退出码 0，不是合并引入的问题。
    - **强烈建议跑 `npm run golden`**：全绿是「上游战斗改动没被六人房补丁改坏」的最有力证据。有场景变动必须能说清是上游有意改动还是误伤。
-7. 合并后**先跑独有资产校验器**：`node tools/verify-local-patches.mjs`（当前 **62 项**，退出码 0 才算全保住）。FAIL 项逐条修回、重跑直到全 PASS。
+7. 合并后**先跑独有资产校验器**：`node tools/verify-local-patches.mjs`（当前 **70 项**，退出码 0 才算全保住）。FAIL 项逐条修回、重跑直到全 PASS。
    - 它只是**符号级**检查，确认不了「钩子接对了」。还要人工确认 `git diff --diff-filter=D upstream/dev HEAD` 没删上游文件、没混入莱茵/双档案。
    - **新增独有功能时，同步往校验器里加一条检查**，否则下次同步没人替它把关。
    - 另确认 `git merge-base --is-ancestor <上游最新> HEAD` 返回 0、`git rev-list --count HEAD..<上游最新>` 为 0。
-8. 给我一份「上游同步了什么 + 冲突怎么解的 + 11 项功能自检结果 + 待我实测清单」的报告，**先不要提交/部署**，等我跑对局验收。报告请说明：跑过的自检命令与结果、`npm run ci` 的失败项判定（真失败还是机器满载抖动——性能/时序类断言单跑就过）。
+8. 给我一份「上游同步了什么 + 冲突怎么解的 + 12 项功能自检结果 + 待我实测清单」的报告，**先不要提交/部署**，等我跑对局验收。报告请说明：跑过的自检命令与结果、`npm run ci` 的失败项判定（真失败还是机器满载抖动——性能/时序类断言单跑就过）。
 
 **注意**：如果上游某个改动和我的独有功能在设计上直接冲突（无法同时满足），不要自己拍板，列清两种取舍给我决定。
 

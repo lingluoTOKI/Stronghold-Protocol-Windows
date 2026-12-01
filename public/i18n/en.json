@@ -3187,5 +3187,7 @@
   "绝技": "Ultimate",
   "官方 UI 样式（仅外观）": "Official UI styles (appearance only)",
   "已开启": "On",
-  "用可露希尔主题包自己的样式表重绘现有界面，只改外观，不替换界面结构，不改变对局。": "Repaint the current screens with the Closure theme pack's own stylesheets: looks only, no replacement of the screen structure and no change to the match."
+  "用可露希尔主题包自己的样式表重绘现有界面，只改外观，不替换界面结构，不改变对局。": "Repaint the current screens with the Closure theme pack's own stylesheets: looks only, no replacement of the screen structure and no change to the match.",
+  "播报到 QQ 群": "Announce to the QQ group",
+  "关掉之后，这间房即使还有空位也不会被机器人播报到 QQ 群；开始模拟后锁定。": "Once off, the bot never announces this room to the QQ group even while seats are free; locked after the match starts."
 }

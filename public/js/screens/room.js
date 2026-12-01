@@ -179,8 +179,20 @@ export function aiLastOption(room, myId) {
   return { on: room.aiPicksLast === true, editable: room.hostId != null && room.hostId === myId };
 }
 
-/** Spectator handover in an original-content co-op room of any official version, with a host opt-in. */
-export function aiTakeoverOption(room, myId) {
+/**
+ * The co-op room option 「播报到 QQ 群」 (改编版自研, 2026-11-16; room.setAnnounceGroup): whether the group bot may announce
+ * this room. On unless the room says otherwise; the host switches it before the match, and it locks once the match runs.
+ * null in a solo room (never announced).
+ * @param {any} room room.state payload
+ * @param {any} myId
+ * @returns {{ on: boolean, editable: boolean } | null}
+ */
+export function announceGroupOption(room, myId) {
+  if (!room || room.mode === 'solo') return null;
+  return { on: room.announceGroup !== false, editable: room.hostId != null && room.hostId === myId && !room.inMatch };
+}
+
+/** Spectator handover in an original-content co-op room of any official version, with a host opt-in. */export function aiTakeoverOption(room, myId) {
   if (!room || room.mode === 'solo' || room.content?.vanilla === false) return null;
   return { on: room.aiTakeoverEnabled === true, editable: room.hostId != null && room.hostId === myId && !room.inMatch };
 }
@@ -478,6 +490,21 @@ function AiLastToggle({ option, busy, onToggle }) {
   </div>`;
 }
 
+/** The 「播报到 QQ 群」 switch (co-op, 改编版自研): the host toggles it before the match, everyone else sees its state. */
+function AnnounceGroupToggle({ option, busy, onToggle }) {
+  if (!option) return null;
+  return html`<div class="ailast">
+    <${Tooltip} text=${t('关掉之后，这间房即使还有空位也不会被机器人播报到 QQ 群；开始模拟后锁定。')}>
+      <button type="button" role="switch" aria-checked=${option.on ? 'true' : 'false'} data-testid="room-opt-announce-group"
+          class=${`dpick__opt ailast__opt${option.on ? ' is-active' : ''}`} disabled=${!option.editable || !!busy}
+          onClick=${() => option.editable && onToggle(!option.on)}>
+        <${Icon} name="check" class=${option.on ? 'is-on' : ''} />${t('播报到 QQ 群')}
+      </button>
+    <//>
+    ${option.editable ? null : html`<span class="t-dim">${t('由创建者设置')}</span>`}
+  </div>`;
+}
+
 function AiTakeoverToggle({ option, busy, onToggle }) {
   if (!option) return null;
   return html`<div class="ailast">
@@ -496,7 +523,7 @@ function AiTakeoverToggle({ option, busy, onToggle }) {
  * ⚙ of the bottom pill (co-op): 同盟设置 — the 模拟难度 (opens 选择模拟协议: the host's 确认, the others' read-only view)
  * and the 「AI 队友最后选择」 switch. Closes on a click outside it or Esc.
  */
-function RoomOptions({ option, takeoverOption, onAiTakeover, soloOption = null, room, isHost, busy, onAiLast, onSoloUnlimited, onDifficulty, onClose, version = null }) {
+function RoomOptions({ option, takeoverOption, announceOption = null, onAnnounce = null, onAiTakeover, soloOption = null, room, isHost, busy, onAiLast, onSoloUnlimited, onDifficulty, onClose, version = null }) {
   const info = difficultyInfo(room.mode, room.difficulty);
   const title = soloOption ? t('模拟设置') : t('同盟设置');
   useEffect(() => {
@@ -531,6 +558,7 @@ function RoomOptions({ option, takeoverOption, onAiTakeover, soloOption = null, 
     ${soloOption
       ? html`<${SoloUnlimitedToggle} option=${soloOption} busy=${busy} onToggle=${onSoloUnlimited} />`
       : html`<${AiLastToggle} option=${option} busy=${busy} onToggle=${onAiLast} />`}
+    ${soloOption ? null : html`<${AnnounceGroupToggle} option=${announceOption} busy=${busy} onToggle=${(on) => onAnnounce && onAnnounce(on)} />`}
   </div>`;
 }
 
@@ -681,6 +709,8 @@ export function RoomScreen() {
     const sent = await run('ailast', () => net.request('room.setAiPicksLast', { on }));
     if (sent) savePref(AI_LAST_PREF, on === true);
   };
+  // 改编版自研：「播报到 QQ 群」 — the room's flag drives the group bot (/api/admin/rooms.announceGroup); host only
+  const setAnnounceGroup = (on) => run('announce', () => net.request('room.setAnnounceGroup', { on }));
   // the room is the authority; the lobby card reads the same pref the next time this browser creates a solo room
   const setSoloUnlimited = async (on) => {
     const sent = await run('solofree', () => net.request('room.setSoloUnlimited', { on }));
@@ -782,6 +812,7 @@ export function RoomScreen() {
     ? t('确认后将退出插件模式「{name}」', { name: pluginMode })
     : facts.humans.length > 1 ? t('更改难度后，其他博士需要重新准备就绪') : '';
   const aiLast = aiLastOption(room, me.playerId);
+  const announceOpt = announceGroupOption(room, me.playerId);
   const soloTimed = soloTimedOf(pageVersion() === roomVersion(room) ? getConfig() : null, roomVersion(room));
   const soloOpt = soloUnlimitedOption(room, me.playerId, soloTimed);
   const soloBrief = soloTimeMsgid('brief', { timed: soloTimed, unlimited: room.soloUnlimited === true });
@@ -889,6 +920,7 @@ export function RoomScreen() {
           ${aiLast || soloOpt ? html`<button type="button" class=${`rs-pill__gear${opts ? ' is-on' : ''}`} onClick=${() => setOpts((v) => !v)} title=${aiLast ? t('同盟设置') : t('模拟设置')} aria-label=${aiLast ? t('同盟设置') : t('模拟设置')}
             aria-expanded=${opts ? 'true' : 'false'}><${GearGlyph} /></button>` : null}
           ${opts && (aiLast || soloOpt) ? html`<${RoomOptions} takeoverOption=${aiTakeoverOption(room, me.playerId)} onAiTakeover=${setAiTakeover} option=${aiLast} soloOption=${soloOpt} room=${room} isHost=${facts.isHost} busy=${busy} onAiLast=${setAiLast}
+            announceOption=${announceOpt} onAnnounce=${setAnnounceGroup}
             onSoloUnlimited=${setSoloUnlimited} onDifficulty=${openProto} onClose=${() => setOpts(false)} version=${versionCtl} />` : null}
         </div>
       </div>

@@ -417,6 +417,12 @@ export class Room {
     // [ASSUMED] Remake cooperation option, approved 2026-10-24; host opt-in before the match.
     this.aiTakeoverEnabled = false;
     /**
+     * 改编版自研：「播报到 QQ 群」 (room.setAnnounceGroup, 2026-11-16). The co-op room's host may stop the group bot from
+     * announcing this room; on by default, locked once the match starts (kept across matches). room.state omits the key
+     * unless it is off, so a default room's frame stays identical; the bot reads it from /api/admin/rooms.
+     */
+    this.announceGroup = true;
+    /**
      * 「不限时」 (room.setSoloUnlimited, DESIGN §35.23.10; a timed solo only, off by default): the match is built with
      * opts.soloUnlimited. room.state omits the key unless this is true.
      */
@@ -521,6 +527,8 @@ export class Room {
       // 首领血量挡位（改编版）：客户端据此显示当前选择
       bossHp: this.bossHp ?? BOSS_HP_DEFAULT,
       aiPicksLast: this.aiPicksLast,
+      // 改编版自研：「播报到 QQ 群」关掉时才带这个键，默认房间的 room.state 保持原样
+      ...(this.announceGroup === false ? { announceGroup: false } : {}),
       inMatch: !!this.match,
       seats: this.seats.map((s) => (s
         ? { seat: s.seat, playerId: s.playerId, name: s.name, isBot: s.isBot, ready: s.ready, connected: s.connected && !s.left,
@@ -879,6 +887,7 @@ export class Lobby {
       case 'room.setDifficulty': return this.setDifficulty(session, msg);
       case 'room.setBossHp': return this.setBossHp(session, msg);
       case 'room.setAiPicksLast': return this.setAiPicksLast(session, msg);
+      case 'room.setAnnounceGroup': return this.setAnnounceGroup(session, msg);
       case 'room.setSoloUnlimited': return this.setSoloUnlimited(session, msg);
       case 'room.setAiTakeover': return this.setAiTakeover(session, msg);
       case 'room.aiRequest':
@@ -1469,6 +1478,28 @@ export class Lobby {
     const next = on === true;
     if (room.soloUnlimited !== next) {
       room.soloUnlimited = next;
+      this.broadcastState(room);
+    }
+    return OK;
+  }
+
+  /**
+   * 改编版自研：「播报到 QQ 群」 (room.setAnnounceGroup, 2026-11-16). Host-only, co-op rooms, before the match: off stops
+   * the group bot's announcements of this room (it reads the flag from /api/admin/rooms). On is the default, so turning it
+   * back on just clears the flag.
+   */
+  setAnnounceGroup(session, { on }) {
+    const room = this.roomOf(session);
+    if (!room) return fail(ERR.NOT_IN_ROOM);
+    if (room.spectatorOf(session.playerId)) return fail(ERR.SPECTATOR);
+    if (room.hostId !== session.playerId) return fail(ERR.NOT_HOST);
+    if (room.match) return fail(ERR.ROOM_STARTED);
+    if (room.mode === 'solo') return fail(ERR.BAD_TARGET, 'solo rooms are never announced');
+    this.dropReplay(room, session.playerId);
+    const next = on !== false;
+    if (room.announceGroup !== next) {
+      room.announceGroup = next;
+      // The switch decides nothing about the match, so the other doctors stay ready.
       this.broadcastState(room);
     }
     return OK;

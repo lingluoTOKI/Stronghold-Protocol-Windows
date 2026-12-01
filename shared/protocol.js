@@ -542,6 +542,9 @@ export const C2S = {
   // 「不限时」 (DESIGN §35.23.10; host, before the match, a solo room of a version whose solo is timed): the match's
   // preparation and 机变 stay untimed (Match opts.soloUnlimited). Off by default; room.state omits the key unless it is on.
   'room.setSoloUnlimited': { on: isBool },
+  // 改编版自研：「播报到 QQ 群」 (2026-11-16; host, co-op, before the match): off stops the group bot from announcing this
+  // room (it reads /api/admin/rooms.announceGroup). On by default; room.state omits the key unless it is off.
+  'room.setAnnounceGroup': { on: isBool },
 
   // Remake-only spectator handover: host opt-in before play, default off (§35.100).
   'room.setAiTakeover': { on: isBool },
