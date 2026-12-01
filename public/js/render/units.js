@@ -36,7 +36,9 @@
 // col])` keeps a dead operator on the tile it lies on (row / col: where it fell, or its home — sim Battle._layBody,
 // player report F5 after 0.1.0) in its knocked-down pose — the Spine Die clip played once and held on its last
 // frame (the collapsed / kneeling pose with closed eyes; the Front model's for one facing UP unless its Back skeleton has its own Die clip, see above), slightly
-// greyed — with a redeploy ring above its head:
+// greyed — or, for a Die clip that fades the whole model out (暴躁铁皮's robot breaking apart, 魔王 dissolving), on its
+// last frame that still draws 90 % of the model (spine.js downHoldTime, SpineActor.holdDown; DESIGN §37.393) — with a
+// redeploy ring above its head:
 // a dark disc, a mint arc filling as the respawn timer runs and the seconds left; once the timer is done and it still
 // waits, a full amber ring with "DP" (not enough DP) or a red ring with "!" (its tile is taken). `onDeploy` (the
 // redeploy) plays the deploy clip and restores the normal look; `setDown(null)` on a dead view lets it fade out.
@@ -91,6 +93,7 @@ import { skillAttackMode } from './skillAttack.js';
 import { MANIFOLD, isManifold, manifoldCopyForm, manifoldAttackForm } from './manifold.js';
 import { diamondTexture, shadowTexture, fxAtlas, tierChip, statusTexture, itemTexture, itemIconTexture, ITEM_ICON, hudRings, ringArc, downLabel, HUD_DISC, ELEMENT_RING } from './textures.js';
 import { COLORS, TIER_COLORS, ENEMY_FRAME, UNIT, PROJ, BENCH_UNIT, BENCH_ITEM, statusIconKey, statusIconSuppressed } from './style.js';
+import { stealthIconCovered } from './vfx/stealthcover.js';
 import { drawCrate, rowDepthKey, ROW_KEY, deviceBoxOf, DEVICE_BOX } from './tiles.js';
 import { startAtkInterval, nextAtkInterval, clampAtkInterval } from './attackRate.js';
 import { FacingState, faceModeFlags, faceModeFor, faceAction } from './facing.js';
@@ -1515,6 +1518,12 @@ export class UnitView {
    */
   _syncMotes(dt) {
     const st = this.motes;
+    // The official orbit (render/vfx/orbitfx.js) sets this while it is actually drawing. MoteRing stays
+    // when 官方特效 is off or the trail is missing: the flag is false and this path is unchanged.
+    if (this.officialMotes) {
+      if (this.moteRing) { this.moteRing.destroy(); this.moteRing = null; }
+      return;
+    }
     if (!st || !(st.n > 0)) {
       if (this.moteRing) { this.moteRing.destroy(); this.moteRing = null; }
       return;
@@ -2076,7 +2085,9 @@ export class UnitView {
     // Spawn metadata can precede a first snapshot: an immediately loaded passenger is absent from it.
     let alpha = this._seen === false ? 0 : this.fadeIn;
     if (this.down) {
-      // knocked down: the Die clip ends and holds its last frame (the actor keeps its clock), no fade
+      // knocked down: the Die clip ends and holds its last frame (the actor keeps its clock), no fade; a clip that fades
+      // the whole model out holds its last visible frame instead (spine.js downHoldTime: 暴躁铁皮, 魔王)
+      this.actor?.holdDown?.();
       this.dieT += dt;
       alpha *= DOWN_LOOK.alpha;
     } else if (this.dying > 0) {
@@ -2830,7 +2841,8 @@ export class UnitView {
     if (f & UF.SLEEP) push('sleep');
     if (f & UF.COLD && !(f & UF.FROZEN)) push('cold');
     if (f & UF.INVULN) push('invuln');
-    if (f & UF.STEALTH) push('stealth');
+    // an own camouflage effect (乌啾 S2's 迷彩) hides the shared 隐匿 icon only while it is playing
+    if (f & UF.STEALTH && !stealthIconCovered(this)) push('stealth');
     for (const k of this.statuses) {
       if (out.length >= 4) break;
       if (k === 'skill') continue;

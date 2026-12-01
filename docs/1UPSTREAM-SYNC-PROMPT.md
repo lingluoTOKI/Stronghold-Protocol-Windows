@@ -72,7 +72,7 @@
      - 同步到新分支并自检（冲突即停、不自动解）：`pwsh -NoProfile -File deploy\auto-sync-upstream.ps1`
      - 同步 + 自检 + 部署上线 + 推 GitHub：`... -Deploy -Push`（部署前后自动备份，健康检查失败自动回滚）
      - 只发布一条公告：`... -AnnounceFile docs\announcements\<日期>.json`
-     - 脚本仍要求工作区干净、冲突为零、55 项校验全过、golden 全绿才部署；任何一步失败都会停在原地并保留分支。
+     - 脚本仍要求工作区干净、冲突为零、62 项校验全过、golden 全绿才部署；任何一步失败都会停在原地并保留分支。
 2. 从当前分支新建同步分支（如 `sync/upstream-<版本号>`），不要直接在 `sync/upstream-0.4.0` 上动。
 3. 合入上游（merge 或按 commit cherry-pick）。**先打备份标签**（`git tag -f pre-sync-<版本> HEAD`），建议 `git merge --no-commit --no-ff <上游最新>` 先看冲突面。逐文件解决：
    - `server/sim/**`、`tools/**`、`public/js/render/**`、官方数据 → 采用上游，再把独有钩子接上；
@@ -88,7 +88,7 @@
 6. 自检：改动过的 js 跑 `node --check`、`npm run check:imports`；本地 `PORT=31xx SP_ADMIN_TOKEN=test` 起服，curl 冒烟 `/healthz`（版本号应为新版本）、`/api/online`、`/api/announcements`、admin 鉴权（无 token 403 / `?token=` 200）。浏览器侧由我本人验证。
    - `check:imports` 有 3 条 `server/sim/nodeData.js` 的 `[sim-node]` 违规是**上游既有、被上游白名单认可的**，退出码 0，不是合并引入的问题。
    - **强烈建议跑 `npm run golden`**：全绿是「上游战斗改动没被六人房补丁改坏」的最有力证据。有场景变动必须能说清是上游有意改动还是误伤。
-7. 合并后**先跑独有资产校验器**：`node tools/verify-local-patches.mjs`（当前 **55 项**，退出码 0 才算全保住）。FAIL 项逐条修回、重跑直到全 PASS。
+7. 合并后**先跑独有资产校验器**：`node tools/verify-local-patches.mjs`（当前 **62 项**，退出码 0 才算全保住）。FAIL 项逐条修回、重跑直到全 PASS。
    - 它只是**符号级**检查，确认不了「钩子接对了」。还要人工确认 `git diff --diff-filter=D upstream/dev HEAD` 没删上游文件、没混入莱茵/双档案。
    - **新增独有功能时，同步往校验器里加一条检查**，否则下次同步没人替它把关。
    - 另确认 `git merge-base --is-ancestor <上游最新> HEAD` 返回 0、`git rev-list --count HEAD..<上游最新>` 为 0。

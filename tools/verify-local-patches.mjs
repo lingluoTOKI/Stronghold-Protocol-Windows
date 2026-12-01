@@ -19,9 +19,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** 账号子系统的锚点文件：它不在时整组标 SKIP（账号代码在 local/account-binding） */
 const ACCOUNT_ANCHOR = 'server/accounts/client.js';
 
-/** fx 索引的锚点：素材未提取的机器上没有它，第 14 组整组 SKIP */
-const FX_ANCHOR = 'public/assets/local/fx/index.json';
-
 /** 读取文件内容；不存在返回 null */
 function read(rel) {
   const abs = join(ROOT, rel);
@@ -131,14 +128,14 @@ const CHECKS = [
   { group: '新增', label: 'assetImport.js', file: 'public/js/ui/assetImport.js', pattern: /.+/ },
   // ── 12. 盐坨子炮素材提取（上游 11-23 同步时新增）───────────────
   { group: '12 盐坨子炮素材', label: 'extract.py 提取 trap_196_cnnon（trap_19.ab）', file: 'tools/local-extract/extract.py', pattern: /trap_196_cnnon/ },
-  // ── 13. 战场预览分片场景（本地补丁，非上游）─────────────────────
-  { group: '13 战场预览', label: 'stageThumb 预览走 arenaField（分片场景可显示）', file: 'public/js/ui/stageThumb.js', pattern: /arenaField\(stage, 'normal'/ },
-  { group: '13 战场预览', label: 'stageThumb 用折算后的棋盘 setStage', file: 'public/js/ui/stageThumb.js', pattern: /board\.setStage\(field\)/ },
-  // ── 14. 塔露拉 S3 特效（本地补丁：客户端把火墙弹道写在 buff 模板 oxi_s_3_wave 里，提取器抓不到）──
-  { group: '14 塔露拉S3特效', optional: FX_ANCHOR, label: 'patch-oxi-s3 脚本有该弹道键', file: 'tools/local-extract/patch-oxi-s3.mjs', pattern: /projectile_chr_oxi_s_3_heatwave/ },
-  { group: '14 塔露拉S3特效', optional: FX_ANCHOR, label: 'S3 弹道条目数据', files: ['tools/local-extract/oxi-s3-projectile.json'] },
-  { group: '14 塔露拉S3特效', optional: FX_ANCHOR, label: 'fx/index.json 已打补丁（重跑提取后需再跑一次）', file: 'public/assets/local/fx/index.json', pattern: /projectile_chr_oxi_s_3_heatwave/ },
-  { group: '14 塔露拉S3特效', optional: FX_ANCHOR, label: 'FX_BINDINGS 的 S3 命中爆炸绑定', file: 'public/js/render/vfx/skills.js', pattern: /skchr_oxi_3: Object\.freeze/ },
+  // ── 13. 战场预览分片场景（v0.4.1 起上游原生实现 stagePreviewField(seat)，本地补丁已下线）──
+  { group: '13 战场预览', label: 'stagePreviewField 走 arenaField normal + seat', file: 'public/js/ui/stagePreview.js', pattern: /arenaField\(stage, 'normal'/ },
+  { group: '13 战场预览', label: 'stageThumb 用折算后的棋盘 setStage', file: 'public/js/ui/stageThumb.js', pattern: /board\.setStage\(stagePreviewField\(/ },
+  // ── 14. 塔露拉 S3 特效（v0.4.1 起为上游原生实现 §37.354，本地补丁已下线；这里只确认上游绑定没被自研覆盖）──
+  { group: '14 塔露拉S3特效', label: '上游 FX_BINDINGS 的 skchr_oxi_3 在', file: 'public/js/render/vfx/skills.js', pattern: /skchr_oxi_3: Object\.freeze\(\{/ },
+  { group: '14 塔露拉S3特效', label: 'heatwave 走 lanes 弹道', file: 'public/js/render/vfx/skills.js', pattern: /lanes: true, projectile: 'projectile_chr_oxi_s_3_heatwave'/ },
+  { group: '14 塔露拉S3特效', label: 'blast 以 heatwave 收尾', file: 'public/js/render/vfx/skills.js', pattern: /ends: 'heatwave'/ },
+  { group: '14 塔露拉S3特效', label: 'lanes.js heatwaveLanes 渲染', file: 'public/js/render/vfx/lanes.js', pattern: /export function heatwaveLanes/ },
 ];
 
 function runOne(c) {

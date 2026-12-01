@@ -109,6 +109,8 @@ with tempfile.TemporaryDirectory() as tmp:
       'arts/maps/common/meshes/s_common_box_01.ab', 'arts/maps/common/meshes/s_wind_device.ab',
       // the official 射击台 model (round 40, DESIGN §32.14.10): trap_1106_achplat and 阻隔工事 trap_1105_accrate (#663)
       'arts/maps/common/trap/trap_110.ab',
+      // 盐坨子炮 (trap_196_cnnon, the local fork's battlefield #09 device): the trap_1xx group, not trap_110.ab
+      'arts/maps/common/trap/trap_19.ab',
     ]);
     for (const j of mesh) assert.deepEqual(j.kinds, ['GameObject', 'Material', 'Mesh', 'Texture2D']);
     assert.equal(new Set(jobs.map((j) => j.sub)).size, jobs.length, 'one output dir per job');
@@ -339,6 +341,89 @@ print(json.dumps({'code': code, 'paths': {k: v['path'] for k, v in g.items()}, '
       assert.deepEqual(out.relisted, { autochess_home_1: 'lossless', autochess_shop_2: 'lossless', autochess_handbook_9: null });
       assert.ok(out.same, 'lossless: the same pixels, alpha included');
     });
+
+  test('cursor client_data is case-insensitive, and a different cursor layout or unreadable bundle is a skip', () => {
+    const out = py(`
+import cursor
+from pathlib import Path
+import types
+official = Path('Install') / 'Arknights_Data' / 'StreamingAssets' / 'AB' / 'Windows'
+folded = Path('Install') / 'Arknights_Data' / 'streamingassets' / 'ab' / 'windows'
+short = Path('AB') / 'Windows'
+other = Path('Install') / 'Arknights_Data' / 'StreamingAssets' / 'AB' / 'Android'
+logs = []
+unity = types.ModuleType('UnityPy')
+unity.load = lambda path: (_ for _ in ()).throw(AssertionError('load should not run'))
+sys.modules['UnityPy'] = unity
+sys.modules['aklz4'] = types.ModuleType('aklz4')
+pil = types.ModuleType('PIL')
+pil.Image = object()
+sys.modules['PIL'] = pil
+src = Path('pc.bin')
+env = types.SimpleNamespace(objects=[])
+real_find = cursor.find_prefab
+cursor.find_prefab = lambda root, unity, log=None: (src, env)
+n = cursor.export(Path('.'), Path('.'), {}, logs.append)
+cursor.find_prefab = real_find
+import tempfile
+boom = types.SimpleNamespace(load=lambda path: (_ for _ in ()).throw(RuntimeError('bad bundle')))
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    anon = root / 'PersistentData' / 'Bundles' / 'anon'
+    anon.mkdir(parents=True)
+    (anon / 'x.bin').write_bytes(b'x')
+    (root / 'StreamingAssets' / 'AB' / 'Windows' / 'anon').mkdir(parents=True)
+    found = real_find(root, boom, logs.append)
+hit = cursor.client_data(official)
+print(json.dumps({
+  'official': hit is not None and hit.name == 'Arknights_Data' and hit == official.resolve().parents[2],
+  'folded': cursor.client_data(folded) is not None and cursor.client_data(folded).name == 'Arknights_Data',
+  'short': cursor.client_data(short) is None,
+  'other': cursor.client_data(other) is None,
+  'n': n,
+  'layout': any('expected PC cursor layout' in line for line in logs),
+  'bundleSkip': any(line.startswith('skip PC cursor bundle ') and 'RuntimeError' in line and 'bad bundle' in line for line in logs),
+  'traceback': any('Traceback' in line for line in logs),
+  'found': found == (None, None),
+}))`);
+    assert.equal(out.official, true);
+    assert.equal(out.folded, true);
+    assert.equal(out.short, true);
+    assert.equal(out.other, true);
+    assert.equal(out.n, 0);
+    assert.equal(out.layout, true);
+    assert.equal(out.bundleSkip, true);
+    assert.equal(out.traceback, false);
+    assert.equal(out.found, true);
+  });
+
+  test('face_switcher: a missing client or an unreadable bundle is a message, not a traceback', () => {
+    const missing = spawnSync(PY, ['-B', path.join(TOOL, 'face_switcher.py'), '--game', 'no-such-client'], { encoding: 'utf8', env: ENV });
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /face_switcher: no local client found/);
+    assert.doesNotMatch(`${missing.stdout}${missing.stderr}`, /Traceback/);
+    const bad = spawnSync(PY, ['-B', '-c', `
+import sys, types, tempfile
+from pathlib import Path
+sys.path.insert(0, ${JSON.stringify(TOOL)})
+unity = types.ModuleType('UnityPy')
+unity.load = lambda path: (_ for _ in ()).throw(RuntimeError('not a unity bundle'))
+sys.modules['UnityPy'] = unity
+sys.modules['aklz4'] = types.ModuleType('aklz4')
+import face_switcher
+with tempfile.TemporaryDirectory() as tmp:
+    ab = Path(tmp) / 'ab'
+    (ab / 'ui' / 'autochess').mkdir(parents=True)
+    (ab / 'chararts').mkdir()
+    (ab / 'chararts' / 'char_x.ab').write_bytes(b'nope')
+    sys.argv = ['face_switcher.py', '--game', str(ab), '--only', 'char_x', '--json']
+    face_switcher.main()
+`], { encoding: 'utf8', env: ENV });
+    assert.equal(bad.status, 0, bad.stderr);
+    assert.match(bad.stderr, /FAIL char_x\.ab: RuntimeError: not a unity bundle/);
+    assert.doesNotMatch(`${bad.stdout}${bad.stderr}`, /Traceback/);
+    assert.equal(bad.stdout.trim(), '{}');
+  });
 });
 
 describe('extracted board-scene files (when a local client was extracted)', { skip: !manifest && 'no data/local-assets.json' }, () => {
@@ -364,8 +449,9 @@ describe('extracted board-scene files (when a local client was extracted)', { sk
 
   test('mesh/*: OBJ files with their vertex counts and a prefab.json each', { skip: !Object.keys(manifest?.groups || {}).some((k) => k.startsWith('mesh/')) && 'not extracted' }, () => {
     const groups = Object.entries(manifest.groups).filter(([k]) => k.startsWith('mesh/'));
-    // mesh/trap_110 (射击台 and, since #663, 阻隔工事) is there once the local art was extracted with 0.3.0's extract.py
-    assert.deepEqual(groups.map(([k]) => k).filter((k) => k !== 'mesh/trap_110').sort(), ['mesh/map_autochess_bkg', 'mesh/s_background_common', 'mesh/s_common_box_01', 'mesh/s_wind_device']);
+    // mesh/trap_110 (射击台 and, since #663, 阻隔工事) is there once the local art was extracted with 0.3.0's extract.py;
+    // mesh/trap_19 is the fork's 盐坨子炮 job (self-dev, upstream has no cannon)
+    assert.deepEqual(groups.map(([k]) => k).filter((k) => k !== 'mesh/trap_110' && k !== 'mesh/trap_19').sort(), ['mesh/map_autochess_bkg', 'mesh/s_background_common', 'mesh/s_common_box_01', 'mesh/s_wind_device']);
     for (const [name, g] of groups) {
       assert.equal(g.prefab?.kind, 'Prefab', name);
       const meshes = Object.values(g).filter((x) => x.kind === 'Mesh');
