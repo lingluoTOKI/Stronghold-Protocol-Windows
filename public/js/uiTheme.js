@@ -973,6 +973,36 @@ function applySlotAspects(root, pack, key) {
   }
 }
 
+/**
+ * The selected official pack's bond-disc rings (bondicon/bond_icon_view_item: sprites/bg_active / bg_inactive), on the
+ * root so EVERY bond disc takes them — the top strip, the bond popup's header disc, the 本局信息 rows, the team panel
+ * and the 编队 screen — not only the strip's own container, which is what `.gm__bonds--pf` reached (the owner,
+ * 2026-12-01 「其他地方还有 mint 绿环」). Cleared first; async because a served group's manifest is fetched. A pack
+ * without the prefab (the built-in look, a light custom pack) leaves the attribute off and bond.css draws its rings.
+ */
+async function applyBondRings(root, pack, key) {
+  try {
+    root.style.removeProperty('--pf-bond-on');
+    root.style.removeProperty('--pf-bond-off');
+    root.removeAttribute('data-pf-bonds');
+    if (!pack) return;
+    const row = officialThemeById(pack.id);
+    let entries = pack.group?.entries || null;
+    if (!entries && row) {
+      let manifest = null;
+      try { manifest = await library.loadAssetManifest(); } catch { manifest = null; }
+      entries = manifest?.groups?.[row.group] || null;
+    }
+    if (!entries) return;
+    const on = entries['sprites/bg_active.webp']?.path || '';
+    const off = entries['sprites/bg_inactive.webp']?.path || '';
+    if (!on || !off || appliedKey !== key) return;
+    root.style.setProperty('--pf-bond-on', `url("${on}")`);
+    root.style.setProperty('--pf-bond-off', `url("${off}")`);
+    root.setAttribute('data-pf-bonds', '1');
+  } catch { /* a stub root or a failed manifest leaves the 规程 rings: the theme switch must not break */ }
+}
+
 /** Paint `id`, or the built-in look when the id is empty or the pack is gone. */
 export function applyUiTheme(id) {
   const pack = themePack(id);
@@ -983,6 +1013,7 @@ export function applyUiTheme(id) {
   if (root) {
     applyThemeTo(root, pack);
     applySlotAspects(root, pack, key);
+    applyBondRings(root, pack, key);
   }
   if (!pack) {
     stopVoice();

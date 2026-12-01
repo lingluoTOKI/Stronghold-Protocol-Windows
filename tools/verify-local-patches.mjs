@@ -200,10 +200,12 @@ const CHECKS = [
 
   // ── 20. 主题盟约环（2026-12-01 补） ───────────────────────────
   // 主题包的 bondicon 是「环+盘一体」的一张图；规程那边的 mint 环和中心盘（bond.css 的 --bond-frame 两条 ::before）
-  // 优先级更高，会盖住主题环，导致可露希尔主题下盟约那排仍是 mint 绿环。
-  { group: '20 主题盟约环', label: '主题环背景优先于规程 mint 环', file: 'public/css/screens/game-reghud.css', pattern: /\.gm__bonds--pf \.bond\.is-sprite \.bond__core,/ },
-  { group: '20 主题盟约环', label: '主题下关掉规程 mint 环与中心盘', file: 'public/css/screens/game-reghud.css', pattern: /\.gm__bonds--pf \.bond\.is-sprite \.bond__disc::before,/ },
-  { group: '20 主题盟约环', label: '激活图标亮 / 未激活暗', file: 'public/css/screens/game-reghud.css', pattern: /\.gm__bonds--pf \.bond\.is-sprite:not\(\.is-active\) \.bond__icon/ },
+  // 优先级更高，会盖住主题环，导致可露希尔主题下盟约那排仍是 mint 绿环。变量挂在 <html> 上，弹窗/本局信息/编队都一样。
+  { group: '20 主题盟约环', label: '主题环变量写到根元素', file: 'public/js/uiTheme.js', pattern: /function applyBondRings/ },
+  { group: '20 主题盟约环', label: 'applyUiTheme 里应用主题环', file: 'public/js/uiTheme.js', pattern: /applyBondRings\(root, pack, key\)/ },
+  { group: '20 主题盟约环', label: '主题环背景优先于规程 mint 环', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite \.bond__core,/ },
+  { group: '20 主题盟约环', label: '主题下关掉规程 mint 环与中心盘', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite \.bond__disc::before,/ },
+  { group: '20 主题盟约环', label: '激活图标亮 / 未激活暗', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite:not\(\.is-active\) \.bond__icon/ },
 ];
 
 function runOne(c) {
