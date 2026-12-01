@@ -145,6 +145,11 @@ const CHECKS = [
   { group: '15 群播报开关', label: '客户端发 room.setAnnounceGroup', file: 'public/js/screens/room.js', pattern: /request\('room\.setAnnounceGroup'/ },
   { group: '15 群播报开关', label: '协议放行 room.setAnnounceGroup（{on: bool}）', file: 'shared/protocol.js', pattern: /'room\.setAnnounceGroup': \{ on: isBool \}/ },
   { group: '15 群播报开关', label: '行为测试 test/lobby-announce-group.test.js 在', files: ['test/lobby-announce-group.test.js'] },
+  // 2026-12-01：自研的短屏三栏（375d8e240）把左栏放回来了，于是上游那条「小牌子短屏显示、大黄牌从不隐藏」的漏成了两个入口。
+  // 上游若自己补了这两条，这里照样 PASS；被整份覆盖（同步时 lobby.css / protocol-db.css 取 theirs）则 FAIL。
+  { group: '16 小屏大厅去重', label: '短屏隐藏左列大黄牌（protocol-db.css）', file: 'public/css/screens/protocol-db.css', pattern: /\.lobby-hub \.hub-db \{ display: none; \}/ },
+  { group: '16 小屏大厅去重', label: '短屏隐藏盟约的 db tile', file: 'public/css/screens/lobby.css', pattern: /\.lobby-hub \.hub-tile--db \{ display: none; \}/ },
+  { group: '16 小屏大厅去重', label: '左列子项不再被 flex 压扁', file: 'public/css/screens/lobby.css', pattern: /\.lobby-hub \.hub-side > \* \{ flex: 0 0 auto; \}/ },
 ];
 
 function runOne(c) {
