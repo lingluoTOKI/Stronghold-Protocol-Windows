@@ -16,8 +16,12 @@
 //   node tools/patch-closur-voice.mjs                       # 从默认分享包读 wav，本机 ffmpeg 转码
 //   node tools/patch-closur-voice.mjs --pack "D:/share"     # 指定分享包根目录
 //   node tools/patch-closur-voice.mjs --mp3-from "F:/tmp/closur-voice/mp3"   # 已有 mp3，跳过转码
+//   node tools/patch-closur-voice.mjs --art-from "F:/tmp/closur-art"        # 顺手换官方预览图/缩略图/背景
 //
 // 本机没有 ffmpeg 时，把 wav 传服务器转（/usr/bin/ffmpeg），再把 mp3 取回来用 --mp3-from。
+// 预览图不在分享包里：用它自己的 thumb 当 preview 会糊（本仓库曾经就是这样）。官方三张图要从
+// 客户端 ui/autochess/[uc]autochessouter.ab 取 —— python tools/local-extract/closur-art.py，
+// 那份脚本会把 skin_pre_closur / thumbnail_ac_s_closur / background_pre_closur 写成 webp。
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, copyFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -68,6 +72,10 @@ mkdirSync(VOICE_DIR, { recursive: true });
 
 // ── 1. 音频 ──────────────────────────────────────────────────
 let got = 0;
+const missingAudio = IDS.filter((id) => {
+  const f = join(VOICE_DIR, `cn_${id}.mp3`);
+  return !existsSync(f) || statSync(f).size === 0;
+});
 if (mp3From) {
   for (const id of IDS) {
     const src = join(mp3From, `cn_${id}.mp3`);
@@ -76,6 +84,8 @@ if (mp3From) {
     got++;
   }
   log(`从 ${mp3From} 直接取了 ${got} 条 mp3`);
+} else if (!missingAudio.length) {
+  log(`19 条 mp3 已在主题包里，跳过转码（要重转加 --mp3-from 或删掉 voice/）`);
 } else {
   if (!existsSync(packWav)) {
     log(`分享包里没有 ${packWav}；用 --pack 指定分享包根目录，或 --mp3-from 指定已转好的 mp3 目录`);
@@ -97,6 +107,20 @@ if (mp3From) {
     if (r.status === 0) got++; else log(`转码失败 ${src}`);
   }
   log(`转码完成 ${got} 条`);
+}
+
+// ── 1b. 官方预览图 / 缩略图 / 背景（--art-from，见 tools/local-extract/closur-art.py）──────
+const ART = { 'preview.webp': 'preview.webp', 'thumb.webp': 'thumb.webp', 'background.webp': 'background.webp' };
+const artFrom = arg('art-from');
+if (artFrom) {
+  let copied = 0;
+  for (const name of Object.keys(ART)) {
+    const src = join(artFrom, ART[name]);
+    if (!existsSync(src)) { log(`没有 ${src}（先跑 python tools/local-extract/closur-art.py）`); continue; }
+    copyFileSync(src, join(THEME_DIR, name));
+    copied++;
+  }
+  log(`从 ${artFrom} 换了 ${copied} 张主题图`);
 }
 
 // ── 2. theme.json ────────────────────────────────────────────
@@ -122,6 +146,12 @@ if (!existsSync(MANIFEST)) {
       const rel = `voice/cn_${id}.mp3`;
       if (group[rel]) continue;
       group[rel] = { path: `/assets/local/themes/ac_s_closur/${rel}`, kind: 'AudioClip' };
+      added++;
+    }
+    // 背景图不写进 theme.json（THEME_KEYS 没有这个键），但和 iron 一样登记进清单
+    for (const name of ['background.webp']) {
+      if (!existsSync(join(THEME_DIR, name)) || group[name]) continue;
+      group[name] = { path: `/assets/local/themes/ac_s_closur/${name}`, kind: 'Sprite' };
       added++;
     }
     doc.count = Object.values(doc.groups).reduce((n, g) => n + Object.keys(g).length, 0);

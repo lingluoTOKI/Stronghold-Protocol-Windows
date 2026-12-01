@@ -69,6 +69,7 @@
     - 素材来源：`F:\github\Stronghold-Protocol\ac-ui-share-20261112`（2026-11-12 可露希尔 UI 分享包），`assets/audio/theme/ac_s_closur/CN_001–CN_014、CN_017–CN_021` 共 19 条 wav，其 `themes/closure/js/ui/acClosureVoice.js` 带完整触发点表。
     - 我们的落点：19 条转 mp3（96k 单声道，服务器 ffmpeg）放 `public/assets/local/themes/ac_s_closur/voice/cn_0xx.mp3`；`theme.json` 的 `voice` 填 13 个 `AUTOCHESS_*` 键，**编号与 `ac_n_iron` 完全同号同义**（001-003 开局 / 004-005 无伤休整 / 006-007 掉血 / 008 领袖 / 009 隐秘 / 010-011 同干员 / 012-013 买入 / 014+017 升级 / 018 倒计时 / 019 三连 / 020 盟约 / 021 冻结）；`data/local-assets.json` 的 `themes/ac_s_closur` 组必须补 19 条 `AudioClip`，**漏了清单主题页拿不到 URL**。
     - 校验器第 17 组（3 项）把关；`data/local-assets.json` 或主题目录被整份取 theirs 时会 FAIL。
+    - **同一主题的预览图也错过**：`ac_s_closur/preview.webp` 曾与 `thumb.webp` 是同一个文件（512×512 方图），「更换主题」左侧因此糊成一团、上下留黑。官方三张图分开：`thumbnail_ac_s_closur` 284×114 / `skin_pre_closur` 923×562 / `background_pre_closur` 1039×487，都在客户端 `ui/autochess/[uc]autochessouter.ab`（热更新那份更新），用 `python tools/local-extract/closur-art.py` 取，再 `node tools/patch-closur-voice.mjs --art-from <目录>` 换进主题包。判断有没有错：`preview.webp` 与 `thumb.webp` 的 SHA256 相同就是错的。
 
 **执行流程（一步步来，每步给我看结果）**
 
