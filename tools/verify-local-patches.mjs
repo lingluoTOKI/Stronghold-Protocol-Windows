@@ -189,6 +189,14 @@ const CHECKS = [
   { group: '18 每日挑战按版本分账', label: '每日挑战页按版本请求', file: 'public/js/ui/localActivities.js', pattern: /api\/daily-challenges\?division=\$\{division\}&ranking=\$\{ranking \? 1 : 0\}&version=/ },
   { group: '18 每日挑战按版本分账', label: '永久成就册按版本请求', file: 'public/js/ui/achievementCollection.js', pattern: /api\/achievements\?version=\$\{encodeURIComponent\(version\)\}/ },
   { group: '18 每日挑战按版本分账', label: '离线巡检/迁移工具', files: ['tools/daily-store.mjs'] },
+
+  // ── 19. 官方干员皮肤清单（2026-12-01 补） ───────────────────────
+  // data/assets.json 由上游 tools/fetch-assets.mjs 整份重生成时会丢掉我们叠的官方皮肤 overlay
+  // （223 名干员 / 345 套），干员调配里的「皮肤」区块随之整段消失。同步后必须重跑 apply-official-skins。
+  { group: '19 官方皮肤清单', label: 'official-skins.json 在（223 名 / 345 套）', file: 'tools/assets/official-skins.json', pattern: /"skins"\s*:\s*\{/ },
+  { group: '19 官方皮肤清单', label: 'assets.json 已注入官方皮肤（char_109_fmout_epoque_2）', file: 'data/assets.json', pattern: /char_109_fmout_epoque_2/ },
+  { group: '19 官方皮肤清单', label: 'assets.json 皮肤模型指向 official-skins', file: 'data/assets.json', pattern: /"skel":"\/assets\/local\/official-skins\/spine\// },
+  { group: '19 官方皮肤清单', label: '皮肤区块判定 hasAnySkinChoices', file: 'public/js/ui/skins.js', pattern: /export function hasAnySkinChoices/ },
 ];
 
 function runOne(c) {
