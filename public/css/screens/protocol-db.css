@@ -73,6 +73,9 @@
 .lobby-hub .hub-plate--db:not([data-look="covenant"]) .hub-plate__glyph { padding: 0; background: none; box-shadow: none; }
 @media (max-height: 520px) {
   .lobby-hub .hub-plate--db { display: flex; }
+  /* 短屏：左列的黄牌让位给右列这块（protocolDb.js 「compact: the plate of the right column on short screens, where the
+     left one gives way」）。此前只写了「显示小牌子」没写「藏起大黄牌」，852×393 这类窗口里两块会同时出现 */
+  .lobby-hub .hub-db { display: none; }
 }
 
 /* ---- the window ---- */

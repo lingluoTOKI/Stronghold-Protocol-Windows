@@ -1408,7 +1408,12 @@ button.ally-card:disabled .ally-card__bar { filter: grayscale(.5) brightness(.8)
     gap: 12px;
     padding: 8px 16px 16px;
   }
-  .lobby-hub .hub-side { display: flex; gap: 8px; padding-top: 0; overflow: visible; }
+  .lobby-hub .hub-side { display: flex; gap: 8px; padding-top: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+  /* 短窗口里左列的高度装不下五块：子项默认 flex-shrink: 1，会被压到内容撑不下、看起来互相咬着。留出固有高度，
+     装不下就滚动（列的滚动替 stage 的那条，避免整页跟着滚） */
+  .lobby-hub .hub-side > * { flex: 0 0 auto; }
+  /* 盟约的「协议数据库」tile 同样在短屏让位给右列的小牌子（protocol-db.css 藏掉大黄牌，这里藏掉 盟约 的 tile） */
+  .lobby-hub .hub-tile--db { display: none; }
   .lobby-hub .hub-center { grid-area: center; min-width: 0; align-self: center; padding: 0 8px; }
   .lobby-hub .hub-center__title { font-size: clamp(18px, calc(.38 * var(--t)), 28px); }
   .lobby-hub .hub-center__en { font-size: max(9px, calc(.13 * var(--t))); letter-spacing: .12em; }
