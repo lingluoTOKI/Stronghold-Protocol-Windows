@@ -5,7 +5,7 @@
 >
 > 用法：复制下面 `✂` 分隔线之间的全部内容，发给接手的 AI；它缺上下文时再去读交接文档。
 >
-> 最后更新：**2026-12-01**（基线对齐上游 `v0.4.1` = `3af8a386`，合并提交 `d31a3fbbd`，已上线并推 `origin/main`；独有功能 **12 项**、校验器 **70 项**）
+> 最后更新：**2026-12-01**（基线对齐上游 `v0.4.1` = `3af8a386`，合并提交 `d31a3fbbd`，已上线并推 `origin/main`；独有功能 **13 项**、校验器 **76 项**）
 
 ---
 
@@ -65,6 +65,10 @@
     - 八个落点：`shared/protocol.js` `'room.setAnnounceGroup': { on: isBool }`（**漏这里客户端直接被 `BAD_MSG` 拒**）→ `server/lobby.js` `this.announceGroup = false` / `toState()` 的 `this.announceGroup === true ? { announceGroup: true } : {}` / `setAnnounceGroup()` / dispatch 的 `case 'room.setAnnounceGroup'` → `server/http/routes.js` `/api/admin/rooms` 的 `announceGroup: r.announceGroup === true` → `public/js/screens/room.js` 的 `announceGroupOption()` + `AnnounceGroupToggle` + `RoomOptions` 两个 prop → 四个语言包的 `播报到 QQ 群` 与提示文案。
     - 语义：默认关（默认 `room.state` 不变，打开时才带 `announceGroup: true`）、solo 房 `BAD_TARGET`、房主专属、开局后 `ROOM_STARTED`、改完**不重置他人 ready**。
     - 测试 `test/lobby-announce-group.test.js`（5 项）与校验器第 15 组（8 项）都在，**别删**。
+13. **可露希尔主题语音（2026-12-01 补，官方语音被提取器漏掉）**：`ac_s_closur/theme.json` 的 `voice` 原为空 `{}`，**不是官方没配音**，而是官方语音在客户端 `audio/theme/ac_s_closur/CN_0xx.wav`，`tools/local-extract/autochess_themes.py` 只找 `voice_cn/<theme>.ab` 与 `audio/autochess_skin_se/<theme>.ab`，`audio/theme/` 这条路径从没扫过（上游 `docs/THEMES.md` 那句"可露希尔 publishes none"是 `[ASSUMED]`，猜错了）。
+    - 素材来源：`F:\github\Stronghold-Protocol\ac-ui-share-20261112`（2026-11-12 可露希尔 UI 分享包），`assets/audio/theme/ac_s_closur/CN_001–CN_014、CN_017–CN_021` 共 19 条 wav，其 `themes/closure/js/ui/acClosureVoice.js` 带完整触发点表。
+    - 我们的落点：19 条转 mp3（96k 单声道，服务器 ffmpeg）放 `public/assets/local/themes/ac_s_closur/voice/cn_0xx.mp3`；`theme.json` 的 `voice` 填 13 个 `AUTOCHESS_*` 键，**编号与 `ac_n_iron` 完全同号同义**（001-003 开局 / 004-005 无伤休整 / 006-007 掉血 / 008 领袖 / 009 隐秘 / 010-011 同干员 / 012-013 买入 / 014+017 升级 / 018 倒计时 / 019 三连 / 020 盟约 / 021 冻结）；`data/local-assets.json` 的 `themes/ac_s_closur` 组必须补 19 条 `AudioClip`，**漏了清单主题页拿不到 URL**。
+    - 校验器第 17 组（3 项）把关；`data/local-assets.json` 或主题目录被整份取 theirs 时会 FAIL。
 
 **执行流程（一步步来，每步给我看结果）**
 
@@ -76,7 +80,7 @@
      - 同步到新分支并自检（冲突即停、不自动解）：`pwsh -NoProfile -File deploy\auto-sync-upstream.ps1`
      - 同步 + 自检 + 部署上线 + 推 GitHub：`... -Deploy -Push`（部署前后自动备份，健康检查失败自动回滚）
      - 只发布一条公告：`... -AnnounceFile docs\announcements\<日期>.json`
-     - 脚本仍要求工作区干净、冲突为零、70 项校验全过、golden 全绿才部署；任何一步失败都会停在原地并保留分支。
+     - 脚本仍要求工作区干净、冲突为零、76 项校验全过、golden 全绿才部署；任何一步失败都会停在原地并保留分支。
 2. 从当前分支新建同步分支（如 `sync/upstream-<版本号>`），不要直接在 `sync/upstream-0.4.0` 上动。
 3. 合入上游（merge 或按 commit cherry-pick）。**先打备份标签**（`git tag -f pre-sync-<版本> HEAD`），建议 `git merge --no-commit --no-ff <上游最新>` 先看冲突面。逐文件解决：
    - `server/sim/**`、`tools/**`、`public/js/render/**`、官方数据 → 采用上游，再把独有钩子接上；
@@ -92,7 +96,7 @@
 6. 自检：改动过的 js 跑 `node --check`、`npm run check:imports`；本地 `PORT=31xx SP_ADMIN_TOKEN=test` 起服，curl 冒烟 `/healthz`（版本号应为新版本）、`/api/online`、`/api/announcements`、admin 鉴权（无 token 403 / `?token=` 200）。浏览器侧由我本人验证。
    - `check:imports` 有 3 条 `server/sim/nodeData.js` 的 `[sim-node]` 违规是**上游既有、被上游白名单认可的**，退出码 0，不是合并引入的问题。
    - **强烈建议跑 `npm run golden`**：全绿是「上游战斗改动没被六人房补丁改坏」的最有力证据。有场景变动必须能说清是上游有意改动还是误伤。
-7. 合并后**先跑独有资产校验器**：`node tools/verify-local-patches.mjs`（当前 **70 项**，退出码 0 才算全保住）。FAIL 项逐条修回、重跑直到全 PASS。
+7. 合并后**先跑独有资产校验器**：`node tools/verify-local-patches.mjs`（当前 **76 项**，退出码 0 才算全保住）。FAIL 项逐条修回、重跑直到全 PASS。
    - 它只是**符号级**检查，确认不了「钩子接对了」。还要人工确认 `git diff --diff-filter=D upstream/dev HEAD` 没删上游文件、没混入莱茵/双档案。
    - **新增独有功能时，同步往校验器里加一条检查**，否则下次同步没人替它把关。
    - 另确认 `git merge-base --is-ancestor <上游最新> HEAD` 返回 0、`git rev-list --count HEAD..<上游最新>` 为 0。

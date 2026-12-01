@@ -150,6 +150,34 @@ const CHECKS = [
   { group: '16 小屏大厅去重', label: '短屏隐藏左列大黄牌（protocol-db.css）', file: 'public/css/screens/protocol-db.css', pattern: /\.lobby-hub \.hub-db \{ display: none; \}/ },
   { group: '16 小屏大厅去重', label: '短屏隐藏盟约的 db tile', file: 'public/css/screens/lobby.css', pattern: /\.lobby-hub \.hub-tile--db \{ display: none; \}/ },
   { group: '16 小屏大厅去重', label: '左列子项不再被 flex 压扁', file: 'public/css/screens/lobby.css', pattern: /\.lobby-hub \.hub-side > \* \{ flex: 0 0 auto; \}/ },
+
+  // ── 17. 可露希尔主题语音（2026-12-01） ───────────────────────────
+  // 官方主题语音在 audio/theme/ac_s_closur/CN_0xx.wav，提取器只扫 voice_cn/*.ab，所以导出成 voice:{}。
+  // 我们从 ac-ui-share-20261112 分享包补了 19 条。上游的 autochess_themes.py / data/local-assets.json
+  // 一旦整份取 theirs，这一组会 FAIL —— 那时要重新补文件与清单，别当噪音跳过。
+  { group: '17 可露希尔主题语音', label: '19 条语音在主题包里', files: [
+    'public/assets/local/themes/ac_s_closur/voice/cn_001.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_002.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_003.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_004.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_005.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_006.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_007.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_008.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_009.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_010.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_011.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_012.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_013.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_014.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_017.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_018.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_019.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_020.mp3',
+    'public/assets/local/themes/ac_s_closur/voice/cn_021.mp3',
+  ] },
+  { group: '17 可露希尔主题语音', label: 'theme.json 有 voice 映射（13 键）', file: 'public/assets/local/themes/ac_s_closur/theme.json', count: { pattern: /"AUTOCHESS_[A-Z_]+":\s*\[/g, expect: 13 } },
+  { group: '17 可露希尔主题语音', label: '清单登记 AudioClip', file: 'data/local-assets.json', count: { pattern: /themes\/ac_s_closur\/voice\/cn_0\d\d\.mp3/g, expect: 19 } },
 ];
 
 function runOne(c) {
