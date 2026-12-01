@@ -206,6 +206,13 @@ const CHECKS = [
   { group: '20 主题盟约环', label: '主题环背景优先于规程 mint 环', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite \.bond__core,/ },
   { group: '20 主题盟约环', label: '主题下关掉规程 mint 环与中心盘', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite \.bond__disc::before,/ },
   { group: '20 主题盟约环', label: '激活图标亮 / 未激活暗', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite:not\(\.is-active\) \.bond__icon/ },
+
+  // ── 21. 官方主题配色（2026-12-01 补） ─────────────────────────
+  // 主题包的 theme.json 只抽了图和预制，colors 是空的，颜色令牌（skinLightColor / bondColor / bondIconColor …）全没生效。
+  // public/assets 不进仓库，所以配色表单独留一份；重新抽主题后要按它把 colors 写回 theme.json。
+  { group: '21 官方主题配色', label: '配色表在（三套官方主题）', file: 'tools/assets/official-theme-colors.json', pattern: /"ac_s_closur"/ },
+  { group: '21 官方主题配色', label: '可露希尔亮色（#00D2FF）', file: 'tools/assets/official-theme-colors.json', pattern: /"skinLightColor": "#00D2FF"/ },
+  { group: '21 官方主题配色', label: 'theme.json 已写入官方配色', file: 'public/assets/local/themes/ac_s_closur/theme.json', pattern: /"skinLightColor": "#00D2FF"/, optional: 'public/assets/local/themes/ac_s_closur/theme.json' },
 ];
 
 function runOne(c) {

@@ -1,0 +1,55 @@
+{
+  "note": "官方界面主题配色（skinColorDataDict），来源 .cache/gamedata@<pin>/excel/activity_table.json → autoChessData。主题包 theme.json 的 colors 从这里取；重新抽取主题后必须把 colors 写回去（tools/local-extract/autochess_themes.py 读同一张表）。",
+  "pin": "6f63c14e27b847ef74b53b00fe51fc322b3cd7ff",
+  "source": "excel/activity_table.json#autoChessData.skinColorDataDict",
+  "themes": {
+    "ac_n_initial": {
+      "garrisonIconColor1": "#FFFFFF33",
+      "garrisonIconColor2": "#FFFFFF33",
+      "garrisonIconColor3": "#FFFFFF33",
+      "bondColor": "#B7B7B7",
+      "bondIconColor": "#031712",
+      "chessNameColor": "#FFFFFF",
+      "saleColor1": "#FFBA00",
+      "saleColor2": "#3A2D0A",
+      "destroyColor1": "#DC3B3B",
+      "destroyColor2": "#290808",
+      "countdownHintColor": "#FF0000",
+      "obIconColor": "#00FFC4",
+      "skinDarkColor": "#00FFC4",
+      "skinLightColor": "#00FFC4"
+    },
+    "ac_n_iron": {
+      "garrisonIconColor1": "#4C412A80",
+      "garrisonIconColor2": "#4C412A80",
+      "garrisonIconColor3": "#4C412A80",
+      "bondColor": "#EFEBDF",
+      "bondIconColor": "#BAD7CF",
+      "chessNameColor": "#EFEBDF",
+      "saleColor1": "#FFBA00",
+      "saleColor2": "#3A2D0A",
+      "destroyColor1": "#DC3B3B",
+      "destroyColor2": "#290808",
+      "countdownHintColor": "#FF0000",
+      "obIconColor": "#BAD7CF",
+      "skinDarkColor": "#BAD7CF",
+      "skinLightColor": "#BAD7CF"
+    },
+    "ac_s_closur": {
+      "garrisonIconColor1": "#E5E5E580",
+      "garrisonIconColor2": "#FFFFFF66",
+      "garrisonIconColor3": "#96E1EA",
+      "bondColor": "#000000",
+      "bondIconColor": "#69FDFF",
+      "chessNameColor": "#000000",
+      "saleColor1": "#FFBA00",
+      "saleColor2": "#3A2D0A",
+      "destroyColor1": "#FF4F75",
+      "destroyColor2": "#2F0D16",
+      "countdownHintColor": "#FC6307",
+      "obIconColor": "#00D2FF",
+      "skinDarkColor": "#2E38FF",
+      "skinLightColor": "#00D2FF"
+    }
+  }
+}
