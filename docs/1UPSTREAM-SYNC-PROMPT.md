@@ -5,7 +5,7 @@
 >
 > 用法：复制下面 `✂` 分隔线之间的全部内容，发给接手的 AI；它缺上下文时再去读交接文档。
 >
-> 最后更新：**2026-12-01**（基线对齐上游 `v0.4.1` = `3af8a386`，合并提交 `d31a3fbbd`，已上线并推 `origin/main`；独有功能 **15 项**、校验器 **87 项**）
+> 最后更新：**2026-12-01**（基线对齐上游 `v0.4.1` = `3af8a386`，合并提交 `d31a3fbbd`，已上线并推 `origin/main`；独有功能 **16 项**、校验器 **97 项**）
 
 ---
 
@@ -34,13 +34,13 @@
 **最高原则（冲突时的取舍顺序）**
 
 1. **上游内容全量同步、零遗漏**：上游 `dev` 的每一个 commit、每一处机制/数据/渲染/修复都要合进来。`server/sim/**`、`tools/build-data.mjs`、`data/**`、`public/js/render/**` 一律**以上游为准**，不得用旧实现覆盖上游新逻辑。
-2. **我的独有功能一个都不能丢、不能被改坏**（清单见下，共 **15 项**）。它们以外挂/补丁方式叠在上游上，冲突时要把「钩子调用点」重新接回上游新代码，而不是删掉。
+2. **我的独有功能一个都不能丢、不能被改坏**（清单见下，共 **16 项**）。它们以外挂/补丁方式叠在上游上，冲突时要把「钩子调用点」重新接回上游新代码，而不是删掉。
 3. **零莱茵生命资料片**：判据是搜代码符号 `rhineEnabled` / `dataProfile`，应为**零命中**。**不要**搜 `rhine` 关键词——上游官方干员 kit 里大量出现「莱茵生命」groupId（`op-slent2.js`、`op-ifrit.js`、`chess_char_6_11-mlyss.js` 等），那不是要剥离的东西。
 4. **锁定数值不要动**：`data/config.json` 的 `economy.deployCap = 8`；开局 BAN 用官服基础值（FUNNY 0/1，NORMAL/HARD/ABYSS 3/4，TRAINING 0/0），五人核心少 1、六人核心少 2（`shared/openingBans.js`，训练不减、最低 0）。
 5. **别擅自提交或部署**：做完 `node --check`、`npm run check:imports`、本地起服冒烟即可；`npm run ci` 与 `npm run golden` 可以跑（结果我会看），但**不要**擅自 `commit`、`push`，改完把报告给我，我验收后再统一提交部署。
 6. **部署铁律**（供判断，本轮不执行）：绝不动服务器 `node_modules` 和 `public/assets`；改了 `server/` 或 `shared/` 需 `systemctl restart stronghold`。
 
-**我必须保留的 15 项独有功能及代码落点（合并后逐项 grep 自检）**
+**我必须保留的 16 项独有功能及代码落点（合并后逐项 grep 自检）**
 
 1. **六人房全套**：`shared/constants.js` `MAX_SEATS=6`；`server/match/choices.js` `largeRoomBountyCards`（≥5 人悬赏在基础 6 张上补 I/II/II 三档凑 **9 张**）；`shared/openingBans.js` + `server/match/gamedata.js`（五人少 1 / 六人少 2 BAN；六人 Boss 共享血池 = 四人基准 ×200%，并与上游按存活人数缩放叠加）；`server/match/match/phases.js` `SIX_PLAYER_BEACON_ROUNDS={10,12,14}`（R10/R12/R14 每位存活玩家发信标，R14 领完立即转干员并进商店）。
 2. **1×/2×/4× 战斗倍速**：`public/js/battle/runner.js`（`cycleSpeed`）+ `public/js/ui/hud.js` `SpeedButton`（非默认 2× 时高亮）。要求切换丝滑。
@@ -85,6 +85,12 @@
     - 部署：`data/assets.json` 是启动时读进内存的（`server/http/assetViews.js` 的视图），换文件后**必须重启 `stronghold`** 才生效。
     - 校验器第 19 组（4 项）把关；`data/assets.json` 被整份取 theirs 时会 FAIL。
 
+16. **可露希尔主题的盟约环与官方配色（2026-12-01 补）**：主题包 `themes/ac_s_closur` 的 `theme.json` 只抽了图和预制，`colors` 一直是空 `{}`，于是主题的**颜色令牌一个都没生效**（`skinLightColor`/`skinDarkColor`/`bondColor`/`bondIconColor`/`chessNameColor`/sale/destroy/`countdownHintColor` 等），商店强调色、倒计时、卡面字色、盟约图案全按内置 mint 走；同时顶栏盟约圆盘一直显示规程的 mint 环，看不到主题的环。
+    - 配色来源：**不在 UI 包（`[uc]ac_s_closur.ab` 里只有 `skin_config`/`effect_preview_config` 两个 TextAsset，没有颜色）**，而在 `.cache/gamedata@<pin>/excel/activity_table.json` → `autoChessData.skinColorDataDict['ac_s_closur']`（14 个键）。抽出来的三套官方配色留档在 `tools/assets/official-theme-colors.json`（`public/assets` 被 `.gitignore` 排除，主题包本身不进仓库）。
+    - 盟约环机制：`public/js/uiTheme.js` 的 `applyBondRings()` 在选主题时把 `--pf-bond-on/off`、`--pf-bond-tint` 和 `data-pf-bonds` 写到 `<html>`（官方预置组从 `data/local-assets.json` 取，导入包从 `pack.group` 取），CSS 用 `:root[data-pf-bonds] …` 覆盖**所有** bond 圆盘（顶栏、盟约弹窗标题、本局信息、队伍面板、编队页），换回内置主题会先清干净。
+    - **两个坑，改的时候别踩**：①`--bond-frame` 不是装饰，它的分段就是「离第一档还差几人」的进度，用 `content: none` 关掉提示就没了；②它的已亮/未亮段**轮廓相同、只差亮度**，用 `mask` 单色填充会把分段抹平（1/2 也显示成满环），只能保留原图 + `filter: var(--pf-bond-tint)` 调色（`bondRingTint()` 按薄荷 160° 算 hue-rotate）。
+    - 校验器第 20 组（5 项）+ 第 21 组（3 项）把关；`public/js/uiTheme.js`、`public/css/screens/game-reghud.css` 被整份取 theirs 时会 FAIL。
+
 **执行流程（一步步来，每步给我看结果）**
 
 0. **先满足前置条件 A/B/C**，确认 `git status --porcelain` 只剩可忽略项。
@@ -95,7 +101,7 @@
      - 同步到新分支并自检（冲突即停、不自动解）：`pwsh -NoProfile -File deploy\auto-sync-upstream.ps1`
      - 同步 + 自检 + 部署上线 + 推 GitHub：`... -Deploy -Push`（部署前后自动备份，健康检查失败自动回滚）
      - 只发布一条公告：`... -AnnounceFile docs\announcements\<日期>.json`
-     - 脚本仍要求工作区干净、冲突为零、87 项校验全过、golden 全绿才部署；任何一步失败都会停在原地并保留分支。
+     - 脚本仍要求工作区干净、冲突为零、97 项校验全过、golden 全绿才部署；任何一步失败都会停在原地并保留分支。
 2. 从当前分支新建同步分支（如 `sync/upstream-<版本号>`），不要直接在 `sync/upstream-0.4.0` 上动。
 3. 合入上游（merge 或按 commit cherry-pick）。**先打备份标签**（`git tag -f pre-sync-<版本> HEAD`），建议 `git merge --no-commit --no-ff <上游最新>` 先看冲突面。逐文件解决：
    - `server/sim/**`、`tools/**`、`public/js/render/**`、官方数据 → 采用上游，再把独有钩子接上；

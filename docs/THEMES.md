@@ -396,3 +396,26 @@ choice overlay's persistent `当前轮到你决策` status and themed countdown 
 Solo simulation and personal 教鞭 choices have no your-turn popup or sound. Rest, ordinary combat and entering a
 draft do not create central phase banners; the phase stays visible in the HUD. Round, result, 联防 and boss banners
 keep their existing roles. These display rules apply in every rules version and do not change theme pack formats.
+
+## Installed official packs: colours and the bond rings
+
+A pack that the server serves as `themes/<id>` (the three official ones) may also carry `prefabs.json`. Two parts of an
+office pack do not live in the UI bundle and have their own sources:
+
+- **Colours.** `[uc]<id>.ab` holds only `skin_config` and `effect_preview_config`; the 14 `skinColorDataDict` keys come
+  from `.cache/gamedata@<pin>/excel/activity_table.json` → `autoChessData.skinColorDataDict[<id>]`. They are written into
+  the pack's `theme.json` `colors`, and a copy of all three official sets is kept in `tools/assets/official-theme-colors.json`
+  (`public/assets` is git-ignored, so re-extracting a pack would otherwise lose them).
+- **Bond rings.** `uiTheme.js` `applyBondRings()` writes `--pf-bond-on/--pf-bond-off`, `--pf-bond-tint` and
+  `data-pf-bonds` on `<html>` for the selected pack, so every bond disc takes the pack's ring: the top strip, the bond
+  popup's header disc, the 本局信息 rows, the team panel and the 编队 screen. `game-reghud.css` keys those rules on
+  `:root[data-pf-bonds]`.
+
+Two things about the 规程 ring that look like decoration and are not:
+
+1. `--bond-frame` is the sprite *of the moment* (0_2, 1_2, 2_2 …): its lit segments are how many members are already
+   counted toward the first threshold. Switching it off removes the 提示, not just the colour.
+2. Its lit and unlit segments share their outline and differ only in brightness, so filling it with a single colour
+   through `mask` flattens them (a 1/2 bond draws a full ring). Keep the sprite and move only its colour with
+   `filter: var(--pf-bond-tint)`; `bondRingTint()` computes that filter from the pack's `skinLightColor` (the sprite is
+   mint, hue 160°).
