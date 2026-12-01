@@ -431,8 +431,22 @@
 .pf__spine canvas { display: block; }
 
 /* 规程 bond discs with the pack's own rings (bondicon/bond_icon_view_item: bg_active / bg_inactive, 75 units on the
-   58-unit disc); the active glyph is light on the pack's disc, as the theme previews show */
+   58-unit disc). The pack draws ring and plate as ONE sprite, so the 规程 mint ring and the enlarged centre plate that
+   bond.css paints from `--bond-frame` (.bond.is-sprite .bond__disc::before / .bond__core::before) have to be switched
+   off here — `.bond.is-sprite .bond__core` outranked the plain `.gm__bonds--pf .bond__core` and kept covering the
+   pack's disc, so the row showed mint rings on the 可露希尔 theme (the owner, 2026-12-01 「至少盟约皮肤要弄好吧」).
+   The active icon is light on the pack's blue disc, the inactive one dark on its grey disc, as the theme previews show. */
+.gm__bonds--pf .bond.is-sprite .bond__core,
 .gm__bonds--pf .bond__core { background: var(--pf-bond-off) center / 129% 129% no-repeat; box-shadow: none; }
+.gm__bonds--pf .bond.is-sprite.is-active .bond__core,
 .gm__bonds--pf .bond.is-active .bond__core { background: var(--pf-bond-on) center / 129% 129% no-repeat; box-shadow: none; }
-.gm__bonds--pf .bond.is-active .bond__icon { filter: brightness(0) invert(1); }
+.gm__bonds--pf .bond.is-sprite .bond__disc::before,
+.gm__bonds--pf .bond.is-sprite .bond__core::before { content: none; background: none; }
+.gm__bonds--pf .bond.is-sprite.is-active:not(.is-disabled) .bond__icon,
+.gm__bonds--pf .bond.is-active .bond__icon { filter: brightness(0) invert(1) drop-shadow(0 0 .015rem rgba(186, 236, 255, .85)); }
+.gm__bonds--pf .bond.is-sprite:not(.is-active) .bond__icon,
+.gm__bonds--pf .bond:not(.is-active) .bond__icon { filter: brightness(0) invert(.3); }
 .gm__bonds--pf .bond.is-active .bond__glyph { color: #fff; }
+.gm__bonds--pf .bond:not(.is-active) .bond__glyph { color: rgba(18, 24, 32, .85); }
+/* the open popup's ring: the pack's blue, not the 规程 mint */
+.gm__bonds--pf .bslot.is-open .bond__core { box-shadow: 0 0 0 2px rgba(96, 188, 255, .9), 0 0 .18rem rgba(64, 160, 255, .55); }

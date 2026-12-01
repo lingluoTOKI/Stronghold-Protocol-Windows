@@ -197,6 +197,13 @@ const CHECKS = [
   { group: '19 官方皮肤清单', label: 'assets.json 已注入官方皮肤（char_109_fmout_epoque_2）', file: 'data/assets.json', pattern: /char_109_fmout_epoque_2/ },
   { group: '19 官方皮肤清单', label: 'assets.json 皮肤模型指向 official-skins', file: 'data/assets.json', pattern: /"skel":"\/assets\/local\/official-skins\/spine\// },
   { group: '19 官方皮肤清单', label: '皮肤区块判定 hasAnySkinChoices', file: 'public/js/ui/skins.js', pattern: /export function hasAnySkinChoices/ },
+
+  // ── 20. 主题盟约环（2026-12-01 补） ───────────────────────────
+  // 主题包的 bondicon 是「环+盘一体」的一张图；规程那边的 mint 环和中心盘（bond.css 的 --bond-frame 两条 ::before）
+  // 优先级更高，会盖住主题环，导致可露希尔主题下盟约那排仍是 mint 绿环。
+  { group: '20 主题盟约环', label: '主题环背景优先于规程 mint 环', file: 'public/css/screens/game-reghud.css', pattern: /\.gm__bonds--pf \.bond\.is-sprite \.bond__core,/ },
+  { group: '20 主题盟约环', label: '主题下关掉规程 mint 环与中心盘', file: 'public/css/screens/game-reghud.css', pattern: /\.gm__bonds--pf \.bond\.is-sprite \.bond__disc::before,/ },
+  { group: '20 主题盟约环', label: '激活图标亮 / 未激活暗', file: 'public/css/screens/game-reghud.css', pattern: /\.gm__bonds--pf \.bond\.is-sprite:not\(\.is-active\) \.bond__icon/ },
 ];
 
 function runOne(c) {
