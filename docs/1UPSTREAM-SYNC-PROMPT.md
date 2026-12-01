@@ -5,7 +5,7 @@
 >
 > 用法：复制下面 `✂` 分隔线之间的全部内容，发给接手的 AI；它缺上下文时再去读交接文档。
 >
-> 最后更新：**2026-12-01**（基线对齐上游 `v0.4.1` = `3af8a386`，合并提交 `d31a3fbbd`，已上线并推 `origin/main`；独有功能 **13 项**、校验器 **76 项**）
+> 最后更新：**2026-12-01**（基线对齐上游 `v0.4.1` = `3af8a386`，合并提交 `d31a3fbbd`，已上线并推 `origin/main`；独有功能 **14 项**、校验器 **83 项**）
 
 ---
 
@@ -34,13 +34,13 @@
 **最高原则（冲突时的取舍顺序）**
 
 1. **上游内容全量同步、零遗漏**：上游 `dev` 的每一个 commit、每一处机制/数据/渲染/修复都要合进来。`server/sim/**`、`tools/build-data.mjs`、`data/**`、`public/js/render/**` 一律**以上游为准**，不得用旧实现覆盖上游新逻辑。
-2. **我的独有功能一个都不能丢、不能被改坏**（清单见下，共 **12 项**）。它们以外挂/补丁方式叠在上游上，冲突时要把「钩子调用点」重新接回上游新代码，而不是删掉。
+2. **我的独有功能一个都不能丢、不能被改坏**（清单见下，共 **14 项**）。它们以外挂/补丁方式叠在上游上，冲突时要把「钩子调用点」重新接回上游新代码，而不是删掉。
 3. **零莱茵生命资料片**：判据是搜代码符号 `rhineEnabled` / `dataProfile`，应为**零命中**。**不要**搜 `rhine` 关键词——上游官方干员 kit 里大量出现「莱茵生命」groupId（`op-slent2.js`、`op-ifrit.js`、`chess_char_6_11-mlyss.js` 等），那不是要剥离的东西。
 4. **锁定数值不要动**：`data/config.json` 的 `economy.deployCap = 8`；开局 BAN 用官服基础值（FUNNY 0/1，NORMAL/HARD/ABYSS 3/4，TRAINING 0/0），五人核心少 1、六人核心少 2（`shared/openingBans.js`，训练不减、最低 0）。
 5. **别擅自提交或部署**：做完 `node --check`、`npm run check:imports`、本地起服冒烟即可；`npm run ci` 与 `npm run golden` 可以跑（结果我会看），但**不要**擅自 `commit`、`push`，改完把报告给我，我验收后再统一提交部署。
 6. **部署铁律**（供判断，本轮不执行）：绝不动服务器 `node_modules` 和 `public/assets`；改了 `server/` 或 `shared/` 需 `systemctl restart stronghold`。
 
-**我必须保留的 12 项独有功能及代码落点（合并后逐项 grep 自检）**
+**我必须保留的 14 项独有功能及代码落点（合并后逐项 grep 自检）**
 
 1. **六人房全套**：`shared/constants.js` `MAX_SEATS=6`；`server/match/choices.js` `largeRoomBountyCards`（≥5 人悬赏在基础 6 张上补 I/II/II 三档凑 **9 张**）；`shared/openingBans.js` + `server/match/gamedata.js`（五人少 1 / 六人少 2 BAN；六人 Boss 共享血池 = 四人基准 ×200%，并与上游按存活人数缩放叠加）；`server/match/match/phases.js` `SIX_PLAYER_BEACON_ROUNDS={10,12,14}`（R10/R12/R14 每位存活玩家发信标，R14 领完立即转干员并进商店）。
 2. **1×/2×/4× 战斗倍速**：`public/js/battle/runner.js`（`cycleSpeed`）+ `public/js/ui/hud.js` `SpeedButton`（非默认 2× 时高亮）。要求切换丝滑。
@@ -71,6 +71,14 @@
     - 校验器第 17 组（3 项）把关；`data/local-assets.json` 或主题目录被整份取 theirs 时会 FAIL。
     - **同一主题的预览图也错过**：`ac_s_closur/preview.webp` 曾与 `thumb.webp` 是同一个文件（512×512 方图），「更换主题」左侧因此糊成一团、上下留黑。官方三张图分开：`thumbnail_ac_s_closur` 284×114 / `skin_pre_closur` 923×562 / `background_pre_closur` 1039×487，都在客户端 `ui/autochess/[uc]autochessouter.ab`（热更新那份更新），用 `python tools/local-extract/closur-art.py` 取，再 `node tools/patch-closur-voice.mjs --art-from <目录>` 换进主题包。判断有没有错：`preview.webp` 与 `thumb.webp` 的 SHA256 相同就是错的。
 
+14. **每日挑战 / 永久成就按官方版本分账（2026-12-01 补）**：这两页是**我们自己加的功能**，但上游 `server/dailyChallenges.js` 的记账门禁写死成 `room.version !== DEFAULT_VERSION`，也就是**只收第二期下半（`act2autochess`）的结算**；大厅默认早已是规程·序列Ⅰ（`act3autochess@V3_1`），于是规程局打完既不上榜也不发成就，界面看起来"内容还停在二期"。
+    - 存储改成 v5：`{ version:5, rules:DAILY_VERSION, secret, rotationStart, recoveryReceipts, boards: { <版本 id>: { days, totals, achievements } } }`，各版本一张表，互不混排；二期旧数据整体落进 `boards['act2autochess']`（页面显示「第二期下半」）。迁移在 `load()` 里内联做（v4 顶层三张表 → 桶），动文件前留 `<file>.pre-seasons` 备份。
+    - `record()` 的版本解析：`result.version ?? room.version ?? null`，`null` 就是模型默认（第二期下半，`Match` 对默认版本写 null），其余按注册表 `versionById()` 认；**未注册的版本一律拒收**。
+    - 读取：`/api/daily-challenges?version=<id>`、`/api/achievements?version=<id>`，不带参数用大厅默认版本（`versionCfg.default`，由 `server/index.js` 注入 `defaultVersion` / `enabledVersions`）；响应带 `version`、`versionLabel`、`versions:[{id,label,hasData}]`。
+    - 前端：`public/js/ui/localActivities.js`（每日挑战）与 `public/js/ui/achievementCollection.js`（永久成就收藏册）按 `shownVersion` 请求，页面上多一排版本按钮（只显示有数据的版本 + 当前版本），切过去就能看旧榜。
+    - 校验与工具：校验器第 18 组（7 项）；`node tools/daily-store.mjs <runtime/daily-challenges.json> [--migrate]` 可离线巡检/迁移存档；`test/daily-challenges.test.js` 含版本分桶用例（28 项）。
+    - 上游整份取 theirs 时，`server/dailyChallenges.js`、`shared/dailyChallenges.js`、两页前端、`server/index.js` 的那一行注入都会被打回去，第 18 组会 FAIL。
+
 **执行流程（一步步来，每步给我看结果）**
 
 0. **先满足前置条件 A/B/C**，确认 `git status --porcelain` 只剩可忽略项。
@@ -81,12 +89,12 @@
      - 同步到新分支并自检（冲突即停、不自动解）：`pwsh -NoProfile -File deploy\auto-sync-upstream.ps1`
      - 同步 + 自检 + 部署上线 + 推 GitHub：`... -Deploy -Push`（部署前后自动备份，健康检查失败自动回滚）
      - 只发布一条公告：`... -AnnounceFile docs\announcements\<日期>.json`
-     - 脚本仍要求工作区干净、冲突为零、76 项校验全过、golden 全绿才部署；任何一步失败都会停在原地并保留分支。
+     - 脚本仍要求工作区干净、冲突为零、83 项校验全过、golden 全绿才部署；任何一步失败都会停在原地并保留分支。
 2. 从当前分支新建同步分支（如 `sync/upstream-<版本号>`），不要直接在 `sync/upstream-0.4.0` 上动。
 3. 合入上游（merge 或按 commit cherry-pick）。**先打备份标签**（`git tag -f pre-sync-<版本> HEAD`），建议 `git merge --no-commit --no-ff <上游最新>` 先看冲突面。逐文件解决：
    - `server/sim/**`、`tools/**`、`public/js/render/**`、官方数据 → 采用上游，再把独有钩子接上；
    - 独有文件（`chat.js`、`openingBans.js`、`monitor.html`/`monitor.js`、`announcements*`、`server/http/proxy.js`、launcher/打包脚本、3 个 bat）→ 保留本地；
-   - 交叠文件 → 以上游新逻辑为底，把 12 项补丁重新合入。
+   - 交叠文件 → 以上游新逻辑为底，把 14 项补丁重新合入。
    - 实操提示：冲突多半是**双方各自新增**（`.gitignore` 各加一条、`protocol.js` 各加消息名），**两边都保留**，不要二选一。
    - 解决完必须全局搜残留：`git grep -n -E "^(<<<<<<<|>>>>>>>)"`（应为空）。**只 `git add` 不等于解干净。**
    - **自动合并 ≠ 没被吞**：两边改同一文件不同区域时 Git 会静默合并，可能把钩子挤掉。每个交叠文件都要人工确认「上游新逻辑」和「我的钩子」都在（`gamedata.js` 我的 BAN 与上游新方法并存、`phases.js` 我的信标与上游 `bossPairs` 并存）。
@@ -97,11 +105,11 @@
 6. 自检：改动过的 js 跑 `node --check`、`npm run check:imports`；本地 `PORT=31xx SP_ADMIN_TOKEN=test` 起服，curl 冒烟 `/healthz`（版本号应为新版本）、`/api/online`、`/api/announcements`、admin 鉴权（无 token 403 / `?token=` 200）。浏览器侧由我本人验证。
    - `check:imports` 有 3 条 `server/sim/nodeData.js` 的 `[sim-node]` 违规是**上游既有、被上游白名单认可的**，退出码 0，不是合并引入的问题。
    - **强烈建议跑 `npm run golden`**：全绿是「上游战斗改动没被六人房补丁改坏」的最有力证据。有场景变动必须能说清是上游有意改动还是误伤。
-7. 合并后**先跑独有资产校验器**：`node tools/verify-local-patches.mjs`（当前 **76 项**，退出码 0 才算全保住）。FAIL 项逐条修回、重跑直到全 PASS。
+7. 合并后**先跑独有资产校验器**：`node tools/verify-local-patches.mjs`（当前 **83 项**，退出码 0 才算全保住）。FAIL 项逐条修回、重跑直到全 PASS。
    - 它只是**符号级**检查，确认不了「钩子接对了」。还要人工确认 `git diff --diff-filter=D upstream/dev HEAD` 没删上游文件、没混入莱茵/双档案。
    - **新增独有功能时，同步往校验器里加一条检查**，否则下次同步没人替它把关。
    - 另确认 `git merge-base --is-ancestor <上游最新> HEAD` 返回 0、`git rev-list --count HEAD..<上游最新>` 为 0。
-8. 给我一份「上游同步了什么 + 冲突怎么解的 + 12 项功能自检结果 + 待我实测清单」的报告，**先不要提交/部署**，等我跑对局验收。报告请说明：跑过的自检命令与结果、`npm run ci` 的失败项判定（真失败还是机器满载抖动——性能/时序类断言单跑就过）。
+8. 给我一份「上游同步了什么 + 冲突怎么解的 + 14 项功能自检结果 + 待我实测清单」的报告，**先不要提交/部署**，等我跑对局验收。报告请说明：跑过的自检命令与结果、`npm run ci` 的失败项判定（真失败还是机器满载抖动——性能/时序类断言单跑就过）。
 
 **注意**：如果上游某个改动和我的独有功能在设计上直接冲突（无法同时满足），不要自己拍板，列清两种取舍给我决定。
 

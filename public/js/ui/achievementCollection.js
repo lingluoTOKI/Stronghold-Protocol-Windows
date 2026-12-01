@@ -4,6 +4,8 @@ import { useEffect, useState } from '../../vendor/hooks.module.js';
 import { html, Button } from './components.js';
 import { t, N_ } from '../../../shared/i18n.js';
 import { identity } from '../net.js';
+import { useStore } from '../store.js';
+import { shownVersion } from '../versions.js';
 import { MedalBoard } from './medalBoard.js';
 import { PermanentMedal } from './permanentMedal.js';
 import { ChallengeIdentity } from './challengeIdentity.js';
@@ -16,25 +18,33 @@ export function AchievementCollection() {
   const [category, setCategory] = useState('all'), [filter, setFilter] = useState('all');
   const [data, setData] = useState(null), [failed, setFailed] = useState(false);
   const [division, setDivision] = useState('solo'), [revision, setRevision] = useState(0);
+  // 永久成就也按官方版本分账：默认跟随大厅/房间当前显示的版本，可以就地切到别的版本。
+  const shown = useStore(shownVersion);
+  const [pickedVersion, setPickedVersion] = useState(null);
+  const version = pickedVersion || shown;
+  useEffect(() => { setPickedVersion(null); }, [shown]);
   useEffect(() => subscribeAchievements(kind => { if (kind === 'settlement') { setFresh(unreadAchievements());setRevision(v => v + 1); } else if (kind === 'identity') setFresh([]); }), []);
   useEffect(() => {
     const controller = new AbortController();const token = identity.getToken();
     setFailed(false);
-    fetch('/api/achievements', { credentials: 'same-origin', signal: controller.signal,
+    fetch(`/api/achievements?version=${encodeURIComponent(version)}`, { credentials: 'same-origin', signal: controller.signal,
       headers: token ? { Authorization: `Bearer ${token}` } : {} })
       .then(async r => { if (!r.ok) throw new Error('unavailable');return r.json(); })
       .then(value => {
-        if (!value.ok || !Array.isArray(value.achievements) || !value.unlocked || typeof value.unlocked !== 'object') throw new Error('invalid collection');
+        if (!value.ok || !Array.isArray(value.achievements) || !value.unlocked || typeof value.unlocked !== 'object' || value.version !== version) throw new Error('invalid collection');
         if (!controller.signal.aborted) setData(value);
       }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, version]);
   useEffect(() => { if (data) markAchievementsSeen(division, Object.keys(data.unlocked?.[division] || {})); }, [data, division]);
   const unlocked = data?.unlocked?.[division] || {};
   const progress = data?.progress?.[division] || {};
   return html`<section class="local-activities permanent-collection" data-testid="achievement-collection">
-    <h2>${t('永久成就收藏册')}</h2>
+    <h2>${t('永久成就收藏册')}${data?.versionLabel ? html` <small>${t(data.versionLabel)}</small>` : null}</h2>
     <p><strong>${t('永久保存，不随每日榜重置，不增加挑战积分。')}</strong></p>
+    ${(data?.versions || []).filter(v => v.hasData || v.id === version).length > 1 ? html`<div class="daily-division" role="group" aria-label=${t('统计版本')}>
+      ${(data.versions || []).filter(v => v.hasData || v.id === version).map(v => html`<${Button} key=${v.id} size="sm" variant=${v.id === version ? 'primary' : 'secondary'} aria-pressed=${v.id === version} onClick=${() => setPickedVersion(v.id)}>${t(v.label)}<//>`)}
+    </div>` : null}
     <div class="daily-division" role="group" aria-label=${t('榜单分组')}>
       <${Button} size="sm" variant=${division === 'solo' ? 'primary' : 'secondary'} aria-pressed=${division === 'solo'} onClick=${() => setDivision('solo')}>${t('单人收藏')}<//>
       <${Button} size="sm" variant=${division === 'coop' ? 'primary' : 'secondary'} aria-pressed=${division === 'coop'} onClick=${() => setDivision('coop')}>${t('多人收藏（2–6 真人）')}<//>

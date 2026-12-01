@@ -2,7 +2,8 @@
 import { N_ } from './i18n.js';
 import { COVENANTS, covenantActive } from './challengeCovenants.js';
 
-export const DAILY_VERSION = 4;
+// 5：榜单按官方版本分桶（第二期下半 / 规程·序列Ⅰ 各一张），目标集与 4 相同（21 个目标轮转）。
+export const DAILY_VERSION = 5;
 export const ROTATION_START = '2026-10-21';
 const DAY_MS = 86400000;
 export function challengeDay(ms = Date.now()) {

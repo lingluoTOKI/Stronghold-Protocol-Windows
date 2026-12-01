@@ -4,6 +4,8 @@ import { html, Button } from './components.js';
 import { t, N_, tName } from '../../../shared/i18n.js';
 import { challengeDay } from './dailyChallenges.js';
 import { identity } from '../net.js';
+import { useStore } from '../store.js';
+import { shownVersion } from '../versions.js';
 import { MedalBoard } from './medalBoard.js';
 import { ChallengeMedal } from './challengeMedal.js';
 import { ChallengeIdentity } from './challengeIdentity.js';
@@ -16,6 +18,11 @@ export function DailyActivities() {
   const [division, setDivision] = useState('solo'), [revision, setRevision] = useState(0), [ranking, setRanking] = useState(false);
   const [lastRefresh, setLastRefresh] = useState(0), [collection, setCollection] = useState(null), [showCollection, setShowCollection] = useState(false);
   const [visible, setVisible] = useState(() => !globalThis.document?.hidden);
+  // 榜单按官方版本分开：默认跟随大厅/房间当前显示的版本，也可以就地切到别的版本看旧榜。
+  const shown = useStore(shownVersion);
+  const [pickedVersion, setPickedVersion] = useState(null);
+  const version = pickedVersion || shown;
+  useEffect(() => { setPickedVersion(null); }, [shown]);
   const day = challengeDay(now);
   useEffect(() => subscribeAchievements(kind => { if (kind === 'settlement') setRevision(v => v + 1); }), []);
   useEffect(() => {
@@ -26,26 +33,29 @@ export function DailyActivities() {
   useEffect(() => {
     if (!visible) return;
     const controller = new AbortController(), token = identity.getToken();setFailed(false);setBoard(null);
-    fetch(`/api/daily-challenges?division=${division}&ranking=${ranking ? 1 : 0}`, { credentials: 'same-origin', signal: controller.signal,
+    fetch(`/api/daily-challenges?division=${division}&ranking=${ranking ? 1 : 0}&version=${encodeURIComponent(version)}`, { credentials: 'same-origin', signal: controller.signal,
       headers: token ? { Authorization: `Bearer ${token}` } : {} })
       .then(async r => { if (!r.ok) throw new Error('unavailable');return r.json(); })
-      .then(v => { if (!v.ok || v.division !== division || !Array.isArray(v.challenges)) throw new Error('invalid');if (!controller.signal.aborted) setBoard(v); })
+      .then(v => { if (!v.ok || v.division !== division || v.version !== version || !Array.isArray(v.challenges)) throw new Error('invalid');if (!controller.signal.aborted) setBoard(v); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [day, revision, division, ranking, visible]);
+  }, [day, revision, division, ranking, visible, version]);
   useEffect(() => {
     if ((!showCollection && !showBoard) || !visible) return;
     const controller = new AbortController(), token = identity.getToken();
-    fetch('/api/achievements', { credentials: 'same-origin', signal: controller.signal, headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    fetch(`/api/achievements?version=${encodeURIComponent(version)}`, { credentials: 'same-origin', signal: controller.signal, headers: token ? { Authorization: `Bearer ${token}` } : {} })
       .then(async r => { if (!r.ok) throw new Error('unavailable');return r.json(); })
       .then(v => { if (!controller.signal.aborted) setCollection(v); }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [showCollection, showBoard, revision, visible]);
+  }, [showCollection, showBoard, revision, visible, version]);
   const completed = new Set(board?.self?.completed || []);
   const seconds = Math.ceil((Date.parse(day + 'T00:00:00+08:00') + 86400000 - now) / 1000);
   const refresh = () => { if (Date.now() - lastRefresh < 15000) return;setLastRefresh(Date.now());setRevision(v => v + 1); };
   return html`<div data-testid="daily-activities"><section class="local-activities">
-    <h2>${t('每日挑战')} <small>${day} · ${t('北京时间')} · ${t('距换日：{time}', { time: `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds % 3600 / 60)).padStart(2,'0')}` })}</small></h2>
+    <h2>${t('每日挑战')} <small>${day} · ${t('北京时间')} · ${t('距换日：{time}', { time: `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds % 3600 / 60)).padStart(2,'0')}` })}${board?.versionLabel ? ' · ' + t(board.versionLabel) : ''}</small></h2>
+    ${(board?.versions || []).filter(v => v.hasData || v.id === version).length > 1 ? html`<div class="daily-division" role="group" aria-label=${t('统计版本')}>
+      ${(board.versions || []).filter(v => v.hasData || v.id === version).map(v => html`<${Button} key=${v.id} size="sm" variant=${v.id === version ? 'primary' : 'secondary'} aria-pressed=${v.id === version} onClick=${() => setPickedVersion(v.id)}>${t(v.label)}<//>`)}
+    </div>` : null}
     <div class="daily-division" role="group" aria-label=${t('榜单分组')}>
       <${Button} variant=${division === 'solo' ? 'primary' : 'secondary'} aria-pressed=${division === 'solo'} onClick=${() => setDivision('solo')}>${t('单人榜')}<//>
       <${Button} variant=${division === 'coop' ? 'primary' : 'secondary'} aria-pressed=${division === 'coop'} onClick=${() => setDivision('coop')}>${t('多人榜（2–6 真人）')}<//>

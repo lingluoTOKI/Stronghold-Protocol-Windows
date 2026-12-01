@@ -1,4 +1,5 @@
-import { DEFAULT_VERSION } from '../shared/versions.js';
+import { DEFAULT_VERSION, versionById } from '../shared/versions.js';
+import { t } from '../shared/i18n.js';
 // Settlement-only daily ranking. No client-submitted results, per-tick work, match hosts or art downloads.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -11,48 +12,52 @@ const COOKIE = 'sp_challenge_identity';
 const CAP = 2000;
 const RETAIN_DAYS = 8;
 const TOTAL_CAP = 20000;
-/** 存储格式版本：4 = 积分改为 1/100 分整数刻度（3.25× 首领血量按倍率加权）。 */
-const STORAGE_VERSION = 4;
+/**
+ * 存储格式版本：
+ *   5 = 日榜 / 累计积分 / 永久成就全部按官方版本分桶（boards[版本 id]）；二期旧数据整体落进
+ *       boards['act2autochess']，即「第二期下半」。
+ *   4 = 积分改为 1/100 分整数刻度（3.25× 首领血量按倍率加权），三张表仍在顶层。
+ */
+const STORAGE_VERSION = 5;
 /** 单个目标一天的得分上限（3.25× 挡位），用于校验日榜条目。 */
 const MAX_TARGET_SCORE = BOSS_HP_SCORE[3.25];
-export async function createDailyChallengeBoard({ file, legacyFile = null, now = Date.now, log = console }) {
-  let data = { version: STORAGE_VERSION, totals: { solo: {}, coop: {} }, rules: DAILY_VERSION, secret: randomBytes(32).toString('hex'), days: {}, achievements: {}, rotationStart: challengeDay(now() + 86400000) };
+/** 一张榜（一个官方版本）的日榜、累计与永久收藏。 */
+function emptyBoard() {
+  return { days: {}, totals: { solo: {}, coop: {} }, achievements: {} };
+}
+export async function createDailyChallengeBoard({ file, legacyFile = null, now = Date.now, log = console, defaultVersion = DEFAULT_VERSION, enabledVersions = null }) {
+  /** 读取接口在没有 ?version= 时展示的版本：大厅默认版本（规程·序列Ⅰ），兜底第二期下半。 */
+  const readDefault = versionById(defaultVersion) ? defaultVersion : DEFAULT_VERSION;
+  let data = { version: STORAGE_VERSION, rules: DAILY_VERSION, secret: randomBytes(32).toString('hex'),
+    rotationStart: challengeDay(now() + 86400000), boards: { [DEFAULT_VERSION]: emptyBoard() } };
   let healthy = true, writing = Promise.resolve();
   let cachedDay = null, cachedRows = {};
-  async function load(source) {
-    if ((await fs.stat(source)).size > 16 * 1024 * 1024) throw new Error('leaderboard data too large');
-    const raw = await fs.readFile(source, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (![1, 2, 3, STORAGE_VERSION].includes(parsed.version) || !/^[a-f0-9]{64}$/.test(parsed.secret) || !parsed.days || typeof parsed.days !== 'object' || Array.isArray(parsed.days)) throw new Error('invalid leaderboard data');
-    if (parsed.version >= 2 && ![3, DAILY_VERSION].includes(parsed.rules)) throw new Error('unsupported rules version; preserve data');
-    if (parsed.version < 2 || ![3, DAILY_VERSION].includes(parsed.rules)) {
-      // Preserve identity and the old file; easy-task scores never become ultimate/no-AI scores.
-      await fs.copyFile(source, source + '.previous-rules', 1).catch(e => { if (e.code !== 'EEXIST') throw e; });
-      parsed.version = 2;parsed.rules = DAILY_VERSION;parsed.days = {};
-    }
-    if (parsed.rules === 3) await fs.copyFile(source, source + '.pre-rotation', 1).catch(e => { if (e.code !== 'EEXIST') throw e; });
-    if (!parsed.rotationStart) parsed.rotationStart = challengeDay(now() + 86400000);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(parsed.rotationStart)) throw new Error('invalid rotation start');
-    parsed.rules = DAILY_VERSION;
-    if (Object.keys(parsed.days).length > RETAIN_DAYS) throw new Error('too many retained days');
-    for (const [day, divisions] of Object.entries(parsed.days)) {
+  /** 一个版本桶的结构校验 + 老数据回填（v4 时这些检查都在顶层，现按桶重复）。 */
+  function validateBoard(versionId, board, rotationStart) {
+    if (typeof versionId !== 'string' || !versionId) throw new Error('invalid board version');
+    if (!board || typeof board !== 'object' || Array.isArray(board)) throw new Error('invalid board set');
+    const days = board.days;
+    if (!days || typeof days !== 'object' || Array.isArray(days)) throw new Error('invalid daily board');
+    if (Object.keys(days).length > RETAIN_DAYS) throw new Error('too many retained days');
+    for (const [day, divisions] of Object.entries(days)) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !divisions || typeof divisions !== 'object' || Array.isArray(divisions)
         || Object.keys(divisions).some(key => !['solo', 'coop'].includes(key))) throw new Error('invalid daily board');
       for (const rows of Object.values(divisions)) {
         if (!rows || typeof rows !== 'object' || Array.isArray(rows) || Object.keys(rows).length > CAP) throw new Error('invalid division');
         for (const [id, row] of Object.entries(rows)) {
-        if (!/^[a-f0-9]{32}$/.test(id) || typeof row?.name !== 'string' || row.name.length > 24
-          || !Array.isArray(row.completed) || row.completed.length > 3 || new Set(row.completed).size !== row.completed.length
-          || row.completed.some(task => !ROTATING_CHALLENGES.some(c => c.id === task))
-          // 当日加权分（存储刻度）：v4 起必填，且不会超过「已完成目标数 × 最高挡位」。
-          || (parsed.version >= STORAGE_VERSION
-            && (!Number.isSafeInteger(row.w) || row.w < 0 || row.w > row.completed.length * MAX_TARGET_SCORE))) throw new Error('invalid score entry');
+          if (!/^[a-f0-9]{32}$/.test(id) || typeof row?.name !== 'string' || row.name.length > 24
+            || !Array.isArray(row.completed) || row.completed.length > 3 || new Set(row.completed).size !== row.completed.length
+            || row.completed.some(task => !ROTATING_CHALLENGES.some(c => c.id === task))
+            // 当日加权分（存储刻度）：v4 起必填，且不会超过「已完成目标数 × 最高挡位」。
+            || !Number.isSafeInteger(row.w) || row.w < 0 || row.w > row.completed.length * MAX_TARGET_SCORE) throw new Error('invalid score entry');
         }
       }
     }
-    if (!Object.hasOwn(parsed, 'achievements')) parsed.achievements = {};
-    if (!parsed.achievements || typeof parsed.achievements !== 'object' || Array.isArray(parsed.achievements) || Object.keys(parsed.achievements).length > 10000) throw new Error('invalid permanent collection');
-    for (const [id, divisions] of Object.entries(parsed.achievements)) {
+    // 老存档没有永久成就表时补一张空的（与 v4 时代顶层缺失的处理一致，不追溯补发）。
+    if (!Object.hasOwn(board, 'achievements') || !board.achievements) board.achievements = {};
+    const achievements = board.achievements;
+    if (!achievements || typeof achievements !== 'object' || Array.isArray(achievements) || Object.keys(achievements).length > 10000) throw new Error('invalid permanent collection');
+    for (const [id, divisions] of Object.entries(achievements)) {
       if (!/^[a-f0-9]{32}$/.test(id) || !divisions || typeof divisions !== 'object' || Array.isArray(divisions)) throw new Error('invalid collector');
       for (const [division, state] of Object.entries(divisions)) {
         if (!['solo', 'coop'].includes(division) || !state || typeof state !== 'object' || Array.isArray(state)
@@ -68,7 +73,7 @@ export async function createDailyChallengeBoard({ file, legacyFile = null, now =
       }
     }
     // Backfill only a provable lower bound: overlapping old counters cannot be summed.
-    for (const divisions of Object.values(parsed.achievements)) for (const state of Object.values(divisions)) {
+    for (const divisions of Object.values(achievements)) for (const state of Object.values(divisions)) {
       if (!state.daily) state.daily = {};
       if (!state.legacyDaily) state.legacyDaily = {};
       if (typeof state.legacyDaily !== 'object' || Array.isArray(state.legacyDaily) || Object.entries(state.legacyDaily).some(([k,v]) => k !== 'collection' || !/^\d{4}-\d{2}-\d{2}$/.test(v))) throw new Error('invalid legacy medal');
@@ -83,50 +88,80 @@ export async function createDailyChallengeBoard({ file, legacyFile = null, now =
       }
       updateCollectionAwards(state, now());
     }
-    for (const [day, divisions] of Object.entries(parsed.days)) for (const [division, rows] of Object.entries(divisions)) for (const [id, row] of Object.entries(rows)) {
-      const own = parsed.achievements[id] ||= {};
+    for (const [day, divisions] of Object.entries(days)) for (const [division, rows] of Object.entries(divisions)) for (const [id, row] of Object.entries(rows)) {
+      const own = achievements[id] ||= {};
       const state = own[division] ||= { progress: {}, unlocked: {}, recent: [], daily: {} };
       for (const task of row.completed) state.daily[task] ||= Date.parse(day + 'T12:00:00+08:00');
       state.legacyDaily ||= {};
-      if (day < parsed.rotationStart && ['victory','perfect','core'].every(k => row.completed.includes(k))) state.legacyDaily.collection ||= day;
+      if (day < rotationStart && ['victory','perfect','core'].every(k => row.completed.includes(k))) state.legacyDaily.collection ||= day;
     }
-    if (parsed.version < 3) {
-      // Only retained, server-owned daily receipts are provable. Never infer points from medals.
-      await fs.copyFile(source, source + '.pre-cumulative', 1).catch(e => { if (e.code !== 'EEXIST') throw e; });
-      parsed.totals = { solo: {}, coop: {} };
-      for (const day of Object.keys(parsed.days).sort()) for (const [division, rows] of Object.entries(parsed.days[day])) {
-        for (const [id, row] of Object.entries(rows)) {
-          if (!row.completed.length) continue;
-          const total = parsed.totals[division][id] ||= { name: row.name, points: 0 };
-          total.name = row.name;total.points += row.completed.length;
-        }
-      }
-      parsed.version = 3;
-    }
-    if (!parsed.totals || typeof parsed.totals !== 'object' || Array.isArray(parsed.totals)
-      || Object.keys(parsed.totals).some(k => !['solo','coop'].includes(k))) throw new Error('invalid cumulative totals');
+    if (!board.totals || typeof board.totals !== 'object' || Array.isArray(board.totals)
+      || Object.keys(board.totals).some(k => !['solo','coop'].includes(k))) throw new Error('invalid cumulative totals');
     for (const division of ['solo','coop']) {
-      const rows = parsed.totals[division];
+      const rows = board.totals[division];
       if (!rows || typeof rows !== 'object' || Array.isArray(rows) || Object.keys(rows).length > TOTAL_CAP) throw new Error('invalid cumulative division');
       for (const [id, row] of Object.entries(rows)) {
-        // v3 及更早存的是「目标个数」，v4 起是 1/100 分刻度，所以最小合法值随版本变化。
-        const minimum = parsed.version >= STORAGE_VERSION ? SCORE_SCALE : 1;
         if (!/^[a-f0-9]{32}$/.test(id) || typeof row?.name !== 'string' || row.name.length > 24
-          || !Number.isSafeInteger(row.points) || row.points < minimum) throw new Error('invalid cumulative score');
+          || !Number.isSafeInteger(row.points) || row.points < SCORE_SCALE) throw new Error('invalid cumulative score');
       }
     }
+    return board;
+  }
+  async function load(source) {
+    if ((await fs.stat(source)).size > 16 * 1024 * 1024) throw new Error('leaderboard data too large');
+    const raw = await fs.readFile(source, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (![1, 2, 3, 4, STORAGE_VERSION].includes(parsed.version) || !/^[a-f0-9]{64}$/.test(parsed.secret)) throw new Error('invalid leaderboard data');
+    if (parsed.version < STORAGE_VERSION && (!parsed.days || typeof parsed.days !== 'object' || Array.isArray(parsed.days))) throw new Error('invalid leaderboard data');
+    // rules 4 是旧的目标集版本（21 个目标未变），迁移时原样沿用。
+    if (parsed.version >= 2 && ![3, 4, DAILY_VERSION].includes(parsed.rules)) throw new Error('unsupported rules version; preserve data');
+    if (parsed.version < 2 || ![3, 4, DAILY_VERSION].includes(parsed.rules)) {
+      // Preserve identity and the old file; easy-task scores never become ultimate/no-AI scores.
+      await fs.copyFile(source, source + '.previous-rules', 1).catch(e => { if (e.code !== 'EEXIST') throw e; });
+      parsed.version = 2;parsed.rules = DAILY_VERSION;parsed.days = {};
+    }
+    if (parsed.rules === 3) await fs.copyFile(source, source + '.pre-rotation', 1).catch(e => { if (e.code !== 'EEXIST') throw e; });
+    if (!parsed.rotationStart) parsed.rotationStart = challengeDay(now() + 86400000);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(parsed.rotationStart)) throw new Error('invalid rotation start');
+    parsed.rules = DAILY_VERSION;
     if (parsed.version < STORAGE_VERSION) {
-      // v3 → v4：积分从「每个目标 1 分」换成 1/100 分整数刻度，日榜补当日加权分。
-      // 旧对局一律按 1× 计（当时 3.25× 根本不入榜），所以已完成目标数 × 1 分即可。
-      await fs.copyFile(source, source + '.pre-weighted').catch(e => { if (e.code !== 'EEXIST') throw e; });
-      for (const rows of Object.values(parsed.totals)) for (const row of Object.values(rows)) row.points *= SCORE_SCALE;
-      for (const divisions of Object.values(parsed.days)) {
-        for (const rows of Object.values(divisions)) {
-          for (const row of Object.values(rows)) row.w = row.completed.length * SCORE_SCALE;
+      // ---- v4 及更早：日榜、累计、永久收藏都在顶层 ----
+      if (!Object.hasOwn(parsed, 'achievements')) parsed.achievements = {};
+      if (!parsed.achievements || typeof parsed.achievements !== 'object' || Array.isArray(parsed.achievements)) throw new Error('invalid permanent collection');
+      if (parsed.version < 3) {
+        // Only retained, server-owned daily receipts are provable. Never infer points from medals.
+        await fs.copyFile(source, source + '.pre-cumulative', 1).catch(e => { if (e.code !== 'EEXIST') throw e; });
+        parsed.totals = { solo: {}, coop: {} };
+        for (const day of Object.keys(parsed.days).sort()) for (const [division, rows] of Object.entries(parsed.days[day])) {
+          for (const [id, row] of Object.entries(rows)) {
+            if (!row?.completed?.length) continue;
+            const total = parsed.totals[division][id] ||= { name: row.name, points: 0 };
+            total.name = row.name;total.points += row.completed.length;
+          }
         }
+        parsed.version = 3;
       }
+      if (parsed.version < 4) {
+        // v3 → v4：积分从「每个目标 1 分」换成 1/100 分整数刻度，日榜补当日加权分。
+        // 旧对局一律按 1× 计（当时 3.25× 根本不入榜），所以已完成目标数 × 1 分即可。
+        await fs.copyFile(source, source + '.pre-weighted').catch(e => { if (e.code !== 'EEXIST') throw e; });
+        for (const rows of Object.values(parsed.totals || {})) for (const row of Object.values(rows)) row.points *= SCORE_SCALE;
+        for (const divisions of Object.values(parsed.days)) {
+          for (const rows of Object.values(divisions)) {
+            for (const row of Object.values(rows)) row.w = row.completed.length * SCORE_SCALE;
+          }
+        }
+        parsed.version = 4;
+      }
+      // v4 → v5：三张表整体搬进「第二期下半」桶，旧榜原样保留。
+      await fs.copyFile(source, source + '.pre-seasons').catch(e => { if (e.code !== 'EEXIST') throw e; });
+      parsed.boards = { [DEFAULT_VERSION]: { days: parsed.days, totals: parsed.totals, achievements: parsed.achievements } };
+      delete parsed.days;delete parsed.totals;delete parsed.achievements;
       parsed.version = STORAGE_VERSION;
     }
+    if (!parsed.boards || typeof parsed.boards !== 'object' || Array.isArray(parsed.boards) || !Object.keys(parsed.boards).length) throw new Error('invalid leaderboard data');
+    if (!parsed.recoveryReceipts || typeof parsed.recoveryReceipts !== 'object' || Array.isArray(parsed.recoveryReceipts)) delete parsed.recoveryReceipts;
+    for (const [versionId, board] of Object.entries(parsed.boards)) validateBoard(versionId, board, parsed.rotationStart);
     return parsed;
   }
   try { data = await load(file); }
@@ -189,119 +224,165 @@ export async function createDailyChallengeBoard({ file, legacyFile = null, now =
     return writing;
   }
   if (healthy) await persist(); // Persist the signing secret before issuing identities.
-  function trim() {
-    const oldest = challengeDay(now() - (RETAIN_DAYS - 1) * 86400000);
-    for (const day of Object.keys(data.days)) if (day < oldest) delete data.days[day];
+  /** 一个版本桶（不存在时给空桶读，不落盘）。 */
+  function boardOf(versionId) {
+    return data.boards[versionId] || emptyBoard();
   }
-  function snapshot(id, division = 'solo', includeRows = true) {
+  /** 写入用：缺桶就建。 */
+  function boardFor(versionId) {
+    return data.boards[versionId] || (data.boards[versionId] = emptyBoard());
+  }
+  function trim(board) {
+    const oldest = challengeDay(now() - (RETAIN_DAYS - 1) * 86400000);
+    for (const day of Object.keys(board.days)) if (day < oldest) delete board.days[day];
+  }
+  function trimAll() {
+    for (const board of Object.values(data.boards)) trim(board);
+  }
+  trimAll();
+  const cacheKey = (versionId, division) => `${versionId}|${division}`;
+  function resetCache(versionId = null, division = null) {
+    if (versionId == null) { cachedRows = {};cachedDay = null;return; }
+    if (division == null) {
+      for (const key of Object.keys(cachedRows)) if (key.startsWith(versionId + '|')) delete cachedRows[key];
+    } else {
+      delete cachedRows[cacheKey(versionId, division)];
+    }
+  }
+  function labelOf(versionId) {
+    const entry = versionById(versionId);
+    return entry ? String(t(entry.label)) : versionId;
+  }
+  function hasData(versionId) {
+    const board = data.boards[versionId];
+    if (!board) return false;
+    return Object.keys(board.days).length > 0 || Object.keys(board.achievements).length > 0
+      || Object.keys(board.totals.solo).length > 0 || Object.keys(board.totals.coop).length > 0;
+  }
+  /** 页面上可切换的版本：大厅默认、服务器启用的版本、以及任何已有存档的版本。 */
+  function versionChoices() {
+    const seen = new Set(), ids = [];
+    for (const id of [readDefault, ...(enabledVersions || []), ...Object.keys(data.boards)]) {
+      if (!id || seen.has(id) || !versionById(id)) continue;
+      seen.add(id);ids.push(id);
+    }
+    return ids.map(id => ({ id, label: labelOf(id), hasData: hasData(id) }));
+  }
+  function snapshot(id, division = 'solo', includeRows = true, versionId = readDefault) {
+    const board = boardOf(versionId);
     const day = challengeDay(now());
-    const today = data.days[day]?.[division]?.[id];
-    const total = data.totals[division]?.[id];
+    const today = board.days[day]?.[division]?.[id];
+    const total = board.totals[division]?.[id];
     const self = today || total ? { name: total?.name || today.name, completed: today?.completed || [],
       points: today?.w || 0, totalPoints: total?.points || 0, mine: true } : null;
-    const base = { ok: healthy, day, division, rankingScope: 'cumulative', rotationStart: data.rotationStart,
-      challenges: dailyChallenges([], now(), data.rotationStart).challenges, rows: [], self };
+    const base = { ok: healthy, day, division, version: versionId, versionLabel: labelOf(versionId), rankingScope: 'cumulative',
+      rotationStart: data.rotationStart, challenges: dailyChallenges([], now(), data.rotationStart).challenges, rows: [], self };
     // No ranking sort or roster serialization until explicitly requested.
     if (!includeRows) return base;
     if (cachedDay !== day) { cachedRows = {};cachedDay = day; }
-    if (!cachedRows[division]) {
-      const rows = Object.entries(data.totals[division] || {}).map(([key, value]) => ({ key, ...value }));
+    const key = cacheKey(versionId, division);
+    if (!cachedRows[key]) {
+      const rows = Object.entries(board.totals[division] || {}).map(([k, value]) => ({ key: k, ...value }));
       rows.sort((a, b) => b.points - a.points || a.key.localeCompare(b.key));
       let rank = 0, previous = -1;
-      cachedRows[division] = rows.map((r, i) => {
+      cachedRows[key] = rows.map((r, i) => {
         if (r.points !== previous) rank = i + 1;
         previous = r.points;
         return { key: r.key, rank, name: r.name, points: r.points };
       });
     }
-    const ranked = cachedRows[division], own = ranked.find(r => r.key === id);
-    return { ...base, rows: ranked.slice(0, 100).map(({ key, ...r }) => ({ ...r, mine: key === id })),
+    const ranked = cachedRows[key], own = ranked.find(r => r.key === id);
+    return { ...base, rows: ranked.slice(0, 100).map(({ key: k, ...r }) => ({ ...r, mine: k === id })),
       total: ranked.length, self: self ? { ...self, ...(own ? { rank: own.rank } : {}) } : null };
   }
 
   function identityHasData(id) {
     if (!/^[a-f0-9]{32}$/.test(String(id || ''))) return false;
-    const own = data.achievements[id];
-    if (own) for (const state of Object.values(own)) {
-      if (state && (Object.keys(state.progress || {}).length || Object.keys(state.unlocked || {}).length
-        || Object.keys(state.daily || {}).length || Object.keys(state.legacyDaily || {}).length)) return true;
+    for (const board of Object.values(data.boards)) {
+      const own = board.achievements[id];
+      if (own) for (const state of Object.values(own)) {
+        if (state && (Object.keys(state.progress || {}).length || Object.keys(state.unlocked || {}).length
+          || Object.keys(state.daily || {}).length || Object.keys(state.legacyDaily || {}).length)) return true;
+      }
+      if ((board.totals.solo?.[id]?.points || 0) + (board.totals.coop?.[id]?.points || 0) > 0) return true;
     }
-    const totals = data.totals || {};
-    return Boolean((totals.solo?.[id]?.points || 0) + (totals.coop?.[id]?.points || 0));
+    return false;
   }
   function mergeIdentities(from, to) {
     if (!healthy || !/^[a-f0-9]{32}$/.test(String(from || '')) || !/^[a-f0-9]{32}$/.test(String(to || '')) || from === to) throw new Error('INVALID_IDENTITY');
     const oldest = challengeDay(now() - (RETAIN_DAYS - 1) * 86400000);
-    const achievements = data.achievements || (data.achievements = {});
-    const source = achievements[from];
-    const target = achievements[to] || (achievements[to] = {});
-    const overlap = { solo: 0, coop: 0 };
-    // 保留期内的同日重复由 days 回执证明；保留期外的只能靠「首次完成时间戳」估计。只减不加，宁可少算也不多算。
-    if (source) for (const [div, state] of Object.entries(source)) {
-      const own = target[div];
-      if (!own || !state.daily) continue;
-      for (const [key, at] of Object.entries(state.daily)) {
-        const mine = own.daily?.[key];
-        if (!Number.isSafeInteger(at) || !Number.isSafeInteger(mine)) continue;
-        const day = challengeDay(at);
-        if (day < oldest && day === challengeDay(mine)) overlap[div] = (overlap[div] || 0) + 1;
+    const at = now();
+    for (const board of Object.values(data.boards)) {
+      const achievements = board.achievements;
+      const source = achievements[from];
+      const target = achievements[to] || (achievements[to] = {});
+      const overlap = { solo: 0, coop: 0 };
+      // 保留期内的同日重复由 days 回执证明；保留期外的只能靠「首次完成时间戳」估计。只减不加，宁可少算也不多算。
+      if (source) for (const [div, state] of Object.entries(source)) {
+        const own = target[div];
+        if (!own || !state.daily) continue;
+        for (const [key, stamp] of Object.entries(state.daily)) {
+          const mine = own.daily?.[key];
+          if (!Number.isSafeInteger(stamp) || !Number.isSafeInteger(mine)) continue;
+          const day = challengeDay(stamp);
+          if (day < oldest && day === challengeDay(mine)) overlap[div] = (overlap[div] || 0) + 1;
+        }
       }
-    }
-    if (source) for (const [div, state] of Object.entries(source)) {
-      const own = target[div] || (target[div] = { progress: {}, unlocked: {}, recent: [], daily: {}, legacyDaily: {} });
-      for (const [k, v] of Object.entries(state.progress || {})) own.progress[k] = Math.max(own.progress[k] || 0, v);
-      for (const [k, v] of Object.entries(state.unlocked || {})) {
-        const cur = own.unlocked[k];
-        if (v && (!cur || v < cur)) own.unlocked[k] = v;
+      if (source) for (const [div, state] of Object.entries(source)) {
+        const own = target[div] || (target[div] = { progress: {}, unlocked: {}, recent: [], daily: {}, legacyDaily: {} });
+        for (const [k, v] of Object.entries(state.progress || {})) own.progress[k] = Math.max(own.progress[k] || 0, v);
+        for (const [k, v] of Object.entries(state.unlocked || {})) {
+          const cur = own.unlocked[k];
+          if (v && (!cur || v < cur)) own.unlocked[k] = v;
+        }
+        for (const [k, v] of Object.entries(state.daily || {})) {
+          const cur = own.daily[k];
+          if (v && (!cur || v < cur)) own.daily[k] = v;
+        }
+        for (const [k, v] of Object.entries(state.legacyDaily || {})) {
+          const cur = own.legacyDaily[k];
+          if (v && (!cur || String(v) < String(cur))) own.legacyDaily[k] = v;
+        }
+        own.recent = Array.from(new Set([...(own.recent || []), ...(state.recent || [])])).slice(-32);
       }
-      for (const [k, v] of Object.entries(state.daily || {})) {
-        const cur = own.daily[k];
-        if (v && (!cur || v < cur)) own.daily[k] = v;
+      delete achievements[from];
+      const days = board.days;
+      for (const [day, divs] of Object.entries(days)) {
+        for (const [div, rows] of Object.entries(divs)) {
+          const src = rows[from];
+          if (!src) continue;
+          const mine = rows[to];
+          if (mine) {
+            const missing = (src.completed || []).filter((x) => !(mine.completed || []).includes(x));
+            overlap[div] = (overlap[div] || 0) + (src.completed || []).length - missing.length;
+            mine.completed = Array.from(new Set([...(mine.completed || []), ...(src.completed || [])])).slice(0, 3);
+          } else rows[to] = { ...src, completed: [...(src.completed || [])].slice(0, 3) };
+          delete rows[from];
+          if (!Object.keys(rows).length) delete divs[div];
+        }
+        if (!Object.keys(divs).length) delete days[day];
       }
-      for (const [k, v] of Object.entries(state.legacyDaily || {})) {
-        const cur = own.legacyDaily[k];
-        if (v && (!cur || String(v) < String(cur))) own.legacyDaily[k] = v;
-      }
-      own.recent = Array.from(new Set([...(own.recent || []), ...(state.recent || [])])).slice(-32);
-    }
-    delete achievements[from];
-    const days = data.days || (data.days = {});
-    for (const [day, divs] of Object.entries(days)) {
-      for (const [div, rows] of Object.entries(divs)) {
+      for (const div of ['solo', 'coop']) {
+        const rows = board.totals[div] || (board.totals[div] = {});
         const src = rows[from];
         if (!src) continue;
-        const mine = rows[to];
-        if (mine) {
-          const missing = (src.completed || []).filter((x) => !(mine.completed || []).includes(x));
-          overlap[div] = (overlap[div] || 0) + (src.completed || []).length - missing.length;
-          mine.completed = Array.from(new Set([...(mine.completed || []), ...(src.completed || [])])).slice(0, 3);
-        } else rows[to] = { ...src, completed: [...(src.completed || [])].slice(0, 3) };
         delete rows[from];
-        if (!Object.keys(rows).length) delete divs[div];
+        const gained = Math.max(0, (src.points || 0) - (overlap[div] || 0));
+        if (!gained) continue;
+        const mine = rows[to] || (rows[to] = { name: src.name || '', points: 0 });
+        mine.points = (mine.points || 0) + gained;
+        if (src.name && !mine.name) mine.name = src.name;
       }
-      if (!Object.keys(divs).length) delete days[day];
-    }
-    const at = now();
-    const totals = data.totals || (data.totals = { solo: {}, coop: {} });
-    for (const div of ['solo', 'coop']) {
-      const rows = totals[div] || (totals[div] = {});
-      const src = rows[from];
-      if (!src) continue;
-      delete rows[from];
-      const gained = Math.max(0, (src.points || 0) - (overlap[div] || 0));
-      if (!gained) continue;
-      const mine = rows[to] || (rows[to] = { name: src.name || '', points: 0 });
-      mine.points = (mine.points || 0) + gained;
-      if (src.name && !mine.name) mine.name = src.name;
-    }
-    for (const div of ['solo', 'coop']) {
-      const own = target[div];
-      if (!own) continue;
-      updateCollectionAwards(own, at);
-      for (const a of ACHIEVEMENTS) {
-        if ((own.progress[a.id] || 0) >= a.target && !own.unlocked[a.id]) own.unlocked[a.id] = at;
+      for (const div of ['solo', 'coop']) {
+        const own = target[div];
+        if (!own) continue;
+        updateCollectionAwards(own, at);
+        for (const a of ACHIEVEMENTS) {
+          if ((own.progress[a.id] || 0) >= a.target && !own.unlocked[a.id]) own.unlocked[a.id] = at;
+        }
       }
     }
+    resetCache();
     return persist().then(() => true);
   }
   return {
@@ -319,11 +400,15 @@ export async function createDailyChallengeBoard({ file, legacyFile = null, now =
     restoreRecoveryIdentity(session, id) { if (typeof id === 'string' && /^[a-f0-9]{32}$/.test(id)) identities.set(session, id); },
     ensureCookie,
     bindRequest,
+    versionChoices,
     collection(req, res, registry) {
       const id = ensureCookie(req, res), session = sessionOf(req, registry);
       if (session?.connected && id && !identities.has(session)) identities.set(session, id);
-      const own = data.achievements[id] || {};
-      const body = JSON.stringify({ ok: healthy, achievements: ACHIEVEMENTS, unlocked: { solo: own.solo?.unlocked || {}, coop: own.coop?.unlocked || {} },
+      const requested = new URL(req.url || '/', 'http://localhost').searchParams.get('version');
+      const versionId = requested && versionById(requested) ? requested : readDefault;
+      const own = boardOf(versionId).achievements[id] || {};
+      const body = JSON.stringify({ ok: healthy, version: versionId, versionLabel: labelOf(versionId), versions: versionChoices(),
+        achievements: ACHIEVEMENTS, unlocked: { solo: own.solo?.unlocked || {}, coop: own.coop?.unlocked || {} },
         legacyDaily: { solo: own.solo?.legacyDaily || {}, coop: own.coop?.legacyDaily || {} },
         daily: { solo: own.solo?.daily || {}, coop: own.coop?.daily || {} }, dailyDefinitions: ROTATING_CHALLENGES.map(({ pass, ...c }) => c),
         progress: { solo: own.solo?.progress || {}, coop: own.coop?.progress || {} } });
@@ -360,17 +445,21 @@ export async function createDailyChallengeBoard({ file, legacyFile = null, now =
     // Binding requires the existing live session bearer token. The signed HttpOnly cookie survives a restart;
     // same browser shares one ranking identity, while its multiple game sessions cannot accumulate >3/day.
     async handle(req, res, registry) {
-      const division = new URL(req.url || '/', 'http://localhost').searchParams.get('division') || 'solo';
+      const params = new URL(req.url || '/', 'http://localhost').searchParams;
+      const division = params.get('division') || 'solo';
       if (!['solo', 'coop'].includes(division)) {
         res.statusCode = 400;res.setHeader('Content-Type', 'application/json');res.setHeader('Cache-Control', 'no-store');
         res.end(JSON.stringify({ ok: false, error: 'invalid division' }));return;
       }
+      const requested = params.get('version');
+      const versionId = requested && versionById(requested) ? requested : readDefault;
       const id = ensureCookie(req, res);
       const session = sessionOf(req, registry);
       if (session?.connected && !identities.has(session)) identities.set(session, id);
-      const includeRows = new URL(req.url || '/', 'http://localhost').searchParams.get('ranking') !== '0';
-      const view = snapshot(id, division, includeRows);
+      const includeRows = params.get('ranking') !== '0';
+      const view = snapshot(id, division, includeRows, versionId);
       if (!includeRows) view.preview = challengePreview(now(), data.rotationStart);
+      view.versions = versionChoices();
       const body = JSON.stringify(view);
       res.statusCode = healthy ? 200 : 503;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -379,7 +468,10 @@ export async function createDailyChallengeBoard({ file, legacyFile = null, now =
       res.end(req.method === 'HEAD' ? undefined : body);
     },
     record(room, result, registry, proof) {
-      if ((room.version && room.version !== DEFAULT_VERSION) || (result?.version && result.version !== DEFAULT_VERSION)) return;
+      // 版本桶：房间不带版本（null）就是模型默认的第二期下半；其余按注册表里的版本 id 分桶。
+      const raw = result?.version ?? room.version ?? null;
+      const versionId = raw == null ? DEFAULT_VERSION : (versionById(raw) ? raw : null);
+      if (!versionId) return;
       if (!healthy || result?.difficulty !== 'ABYSS' || room.test === true || result?.test === true || (room.content && room.content.vanilla !== true) || !Array.isArray(result?.players)) return;
       // 记分的首领血量挡位：1× 每目标 1 分，3.25× 每目标 3.25 分；其它值一律拒收。
       const weight = proof ? bossHpScore(proof.bossHp) : 0;
@@ -390,7 +482,8 @@ export async function createDailyChallengeBoard({ file, legacyFile = null, now =
         || (division === 'solo' ? participants.length !== 1 : division !== 'coop' || participants.length < 2 || participants.length > 6)
         || result.players.length !== participants.length || result.players.some(p => !ids.has(p?.playerId) || p.isBot)) return;
       if (proof.durableRecovery && data.recoveryReceipts?.[proof.runId]) return {};
-      trim();
+      const board = boardFor(versionId);
+      trim(board);
       const startedAt = Number.isFinite(proof.startedAt) && proof.startedAt > 0 && proof.startedAt <= now() ? proof.startedAt : now();
       const day = challengeDay(startedAt);
       const dailyEligible = day >= challengeDay(now() - (RETAIN_DAYS - 1) * 86400000);
@@ -405,9 +498,9 @@ export async function createDailyChallengeBoard({ file, legacyFile = null, now =
         if (!id || !seat || seat.isBot || seat.left) continue;
         const earned = earnedAchievements(result, player.playerId);
         if (!earned.length) continue;
-        if (data.achievements[id]?.[division]?.recent.includes(proof.runId)) continue;
-        if (data.achievements[id] || Object.keys(data.achievements).length < 10000) {
-          const collection = data.achievements[id] || (data.achievements[id] = {});
+        if (board.achievements[id]?.[division]?.recent.includes(proof.runId)) continue;
+        if (board.achievements[id] || Object.keys(board.achievements).length < 10000) {
+          const collection = board.achievements[id] || (board.achievements[id] = {});
           const state = collection[division] || (collection[division] = { progress: {}, unlocked: {}, recent: [], daily: {} });
           state.recent = [...state.recent, proof.runId].slice(-32);
           const added = [], at = now();
@@ -427,15 +520,15 @@ export async function createDailyChallengeBoard({ file, legacyFile = null, now =
         const record = { ...result, end: 'settled', t: startedAt, selfId: player.playerId, content: null };
         const done = dailyChallenges([record], record.t, data.rotationStart).challenges.filter(c => c.done).map(c => c.id);
         if (newlyUnlocked.feedback[player.playerId]) newlyUnlocked.feedback[player.playerId].completed = done;
-        const state = data.achievements[id]?.[division];
+        const state = board.achievements[id]?.[division];
         if (state) for (const key of done) if (!state.daily[key]) { state.daily[key] = now();changed = true; }
         if (!done.length || !dailyEligible) continue;
-        const dayBoards = data.days[day] || (data.days[day] = {});
-        const board = dayBoards[division] || (dayBoards[division] = {});
-        if (!board[id] && Object.keys(board).length >= CAP) continue;
-        const totals = data.totals[division];
+        const dayBoards = board.days[day] || (board.days[day] = {});
+        const dayBoard = dayBoards[division] || (dayBoards[division] = {});
+        if (!dayBoard[id] && Object.keys(dayBoard).length >= CAP) continue;
+        const totals = board.totals[division];
         if (!totals[id] && Object.keys(totals).length >= TOTAL_CAP) continue;
-        const previous = board[id]?.completed || [];
+        const previous = dayBoard[id]?.completed || [];
         const completed = [...new Set([...previous, ...done])].slice(0, 3);
         if (state && day < data.rotationStart && completed.length === 3) {
           state.legacyDaily ||= {};
@@ -451,7 +544,7 @@ export async function createDailyChallengeBoard({ file, legacyFile = null, now =
         // Day receipts and permanent totals share the same atomic snapshot / backup.
         // Trimming old receipts never trims totals; expired runs cannot re-add points.
         totals[id] = { name, points };
-        board[id] = { name, completed, w: (board[id]?.w || 0) + added };
+        dayBoard[id] = { name, completed, w: (dayBoard[id]?.w || 0) + added };
         if (newlyUnlocked.feedback[player.playerId]) newlyUnlocked.feedback[player.playerId].pointsAdded = added;
         changed = true;
       }
@@ -461,10 +554,10 @@ export async function createDailyChallengeBoard({ file, legacyFile = null, now =
         data.recoveryReceipts[proof.runId] = now();
         changed = true;
       }
-      if (changed) { cachedRows[division] = null; void persist(); }
+      if (changed) { resetCache(versionId, division); void persist(); }
       return newlyUnlocked;
     },
     flush: () => writing,
-    snapshot: (division = 'solo') => snapshot(null, division),
+    snapshot: (division = 'solo', versionId = readDefault) => snapshot(null, division, true, versionId),
   };
 }

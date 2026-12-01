@@ -178,6 +178,17 @@ const CHECKS = [
   ] },
   { group: '17 可露希尔主题语音', label: 'theme.json 有 voice 映射（13 键）', file: 'public/assets/local/themes/ac_s_closur/theme.json', count: { pattern: /"AUTOCHESS_[A-Z_]+":\s*\[/g, expect: 13 } },
   { group: '17 可露希尔主题语音', label: '清单登记 AudioClip', file: 'data/local-assets.json', count: { pattern: /themes\/ac_s_closur\/voice\/cn_0\d\d\.mp3/g, expect: 19 } },
+
+  // ── 18. 每日挑战 / 永久成就按版本分账（2026-12-01） ──────────────
+  // 上游的 server/dailyChallenges.js 只收 DEFAULT_VERSION（第二期下半）的结算，规程·序列Ⅰ 的局记不上分。
+  // 我们把日榜 / 累计 / 永久成就改成按官方版本分桶（v5 存储）。上游整份覆盖时这一组会 FAIL。
+  { group: '18 每日挑战按版本分账', label: '存档格式 v5（boards 分桶）', file: 'server/dailyChallenges.js', pattern: /STORAGE_VERSION\s*=\s*5/ },
+  { group: '18 每日挑战按版本分账', label: '记录按房间版本分桶', file: 'server/dailyChallenges.js', pattern: /const raw = result\?\.version \?\? room\.version \?\? null;/ },
+  { group: '18 每日挑战按版本分账', label: '目标集版本 5', file: 'shared/dailyChallenges.js', pattern: /DAILY_VERSION\s*=\s*5/ },
+  { group: '18 每日挑战按版本分账', label: '服务端注入默认/启用版本', file: 'server/index.js', pattern: /defaultVersion: versionCfg\.default, enabledVersions: versions\.ids/ },
+  { group: '18 每日挑战按版本分账', label: '每日挑战页按版本请求', file: 'public/js/ui/localActivities.js', pattern: /api\/daily-challenges\?division=\$\{division\}&ranking=\$\{ranking \? 1 : 0\}&version=/ },
+  { group: '18 每日挑战按版本分账', label: '永久成就册按版本请求', file: 'public/js/ui/achievementCollection.js', pattern: /api\/achievements\?version=\$\{encodeURIComponent\(version\)\}/ },
+  { group: '18 每日挑战按版本分账', label: '离线巡检/迁移工具', files: ['tools/daily-store.mjs'] },
 ];
 
 function runOne(c) {

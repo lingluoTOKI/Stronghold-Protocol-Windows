@@ -25,18 +25,21 @@ function proofFor(ids, extra = {}) {
     participants: ids.map(playerId => ({ playerId, isBot: false })), ...extra };
 }
 const resultIds = new WeakMap();
+/** v5 存档：日榜/累计/永久成就按官方版本分桶；不带版本的房间都落在第二期下半。 */
+const STORE_VERSION = 'act2autochess';
+function boardIn(saved) { return saved.boards[STORE_VERSION]; }
 function award(f, result, room = f.room, extra = {}) {
   if (!resultIds.has(result)) resultIds.set(result, randomBytes(16).toString('hex'));
   return f.board.record(room, result, f.registry, proofFor(result.players.map(p => p.playerId), { runId: resultIds.get(result), ...extra }));
 }
-async function fixture(t) {
+async function fixture(t, opts = {}) {
   let clock = time;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sp-daily-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'board.json');
   const sessions = new Map();
   const registry = { byPlayerId: sessions, byToken: token => [...sessions.values()].find(s => s.token === token) };
-  const board = await createDailyChallengeBoard({ file, now: () => clock, log: { error() {} } });
+  const board = await createDailyChallengeBoard({ file, now: () => clock, log: { error() {} }, ...opts });
   const room = { seatOf: id => sessions.has(id) ? { playerId: id } : null };
   async function bind(id, cookie) {
     const session = { playerId: id, token: id.charCodeAt(0).toString(16).padStart(32, '0'), name: id, connected: true };
@@ -143,20 +146,23 @@ test('3.25x boss hp pays 3.25 per target and shares the same cumulative board as
 
 test('v3 score store migrates once to the weighted scale and keeps old points', async t => {
   const f = await fixture(t);await f.bind('a');award(f, settlement(['a']));await f.board.flush();
-  const prior = JSON.parse(await fs.readFile(f.file, 'utf8'));
-  // 构造一份 v3 存档：积分是「目标个数」，日榜没有加权分字段
-  prior.version = 3;
+  const saved = JSON.parse(await fs.readFile(f.file, 'utf8'));
+  // 构造一份 v3 存档（日榜、累计、永久成就仍在顶层）：积分是「目标个数」，日榜没有加权分字段
+  const prior = { version: 3, rules: 4, secret: saved.secret, rotationStart: saved.rotationStart,
+    days: boardIn(saved).days, totals: boardIn(saved).totals, achievements: boardIn(saved).achievements };
   for (const rows of Object.values(prior.totals)) for (const row of Object.values(rows)) row.points = 3;
   for (const divisions of Object.values(prior.days)) for (const rows of Object.values(divisions)) for (const row of Object.values(rows)) delete row.w;
   await fs.writeFile(f.file, JSON.stringify(prior));
   const migrated = await createDailyChallengeBoard({ file: f.file, now: () => time });
-  const saved = JSON.parse(await fs.readFile(f.file, 'utf8'));
-  assert.equal(saved.version, 4);
-  const totalRows = Object.values(saved.totals).flatMap(r => Object.values(r));
+  const after = JSON.parse(await fs.readFile(f.file, 'utf8'));
+  assert.equal(after.version, 5);
+  assert.deepEqual(Object.keys(after.boards), ['act2autochess'], 'v4 的顶层三张表整体搬进第二期下半桶');
+  const totalRows = Object.values(boardIn(after).totals).flatMap(r => Object.values(r));
   assert.deepEqual(totalRows.map(r => r.points), [300], 'v3 counts become the 1/100 point scale');
-  const dayRows = Object.values(saved.days).flatMap(d => Object.values(d)).flatMap(r => Object.values(r));
+  const dayRows = Object.values(boardIn(after).days).flatMap(d => Object.values(d)).flatMap(r => Object.values(r));
   assert.equal(dayRows[0].w, 300, 'daily receipts gain the weighted field');
-  assert.equal(migrated.snapshot('solo').rows[0].points, 300);
+  assert.equal(migrated.snapshot('solo', STORE_VERSION).rows[0].points, 300);
+  assert.ok(await fs.stat(f.file + '.pre-seasons'), '迁移前的存档另存一份');
 });
 
 test('real match keeps AI usage latched after autoplay is disabled; ordinary reconnect does not mark AI', t => {
@@ -193,7 +199,7 @@ test('daily boundary retains cumulative scores while trimming daily history', as
   f.setTime(time + 9 * 86400000);
   award(f, settlement(['a']));await f.board.flush();
   const saved = JSON.parse(await fs.readFile(f.file, 'utf8'));
-  assert.equal(Object.keys(saved.days).length, 1);
+  assert.equal(Object.keys(boardIn(saved).days).length, 1);
 });
 
 test('permanent criteria require a personal clear; missing leaks is not a flawless run', () => {
@@ -222,10 +228,10 @@ test('permanent collections survive day trimming, restart and backup recovery; r
   assert.equal(await fs.readFile(f.file, 'utf8'), original);
   f.setTime(time + 20 * 86400000);award(f, structuredClone(r));await f.board.flush();
   const saved = JSON.parse(await fs.readFile(f.file, 'utf8'));
-  const state = Object.values(saved.achievements)[0].solo;const unlocks = state.unlocked;
+  const state = Object.values(boardIn(saved).achievements)[0].solo;const unlocks = state.unlocked;
   assert.equal(Object.keys(unlocks).length, 1);assert.equal(unlocks['ultimate-clear'], time);
   assert.equal(state.progress['flawless-clear'], 2);assert.equal(state.progress['hidden-core'], 2);
-  assert.equal(Object.keys(saved.days).length, 0, 'permanent progress survives even when today has no qualifying covenant task');
+  assert.equal(Object.keys(boardIn(saved).days).length, 0, 'permanent progress survives even when today has no qualifying covenant task');
   await fs.writeFile(f.file, 'broken');
   const reopened = await createDailyChallengeBoard({ file: f.file, now: () => time + 20 * 86400000, log: { error() {}, info() {} } });
   const own = response();reopened.collection({ method: 'GET', headers: { cookie } }, own, f.registry);
@@ -237,7 +243,7 @@ test('permanent collections survive day trimming, restart and backup recovery; r
 
 test('adding permanent schema preserves existing daily scores and signing identity without retroactive awards', async t => {
   const f = await fixture(t);const cookie = await f.bind('a');award(f, settlement(['a']));await f.board.flush();
-  const prior = JSON.parse(await fs.readFile(f.file, 'utf8'));delete prior.achievements;
+  const prior = JSON.parse(await fs.readFile(f.file, 'utf8'));delete boardIn(prior).achievements;
   await fs.writeFile(f.file, JSON.stringify(prior));
   const migrated = await createDailyChallengeBoard({ file: f.file, now: () => time });
   const daily = response();await migrated.handle({ method: 'GET', headers: { cookie } }, daily, f.registry);
@@ -263,7 +269,7 @@ test('counter milestones separate divisions, unlock exactly at 10 and keep the f
   assert.equal(own.unlocked.solo['ultimate-clear'], time);assert.equal(own.unlocked.solo['flawless-clear'], time + 10000);
   assert.equal(Object.keys(own.unlocked.coop).length, 1);assert.equal(own.progress.coop['hidden-core'], 1);
   const extra = settlement(['a']);extra.players[0].stats.leaks = 0;award(f, extra);await f.board.flush();
-  const state = Object.values(JSON.parse(await fs.readFile(f.file, 'utf8')).achievements)[0];
+  const state = Object.values(boardIn(JSON.parse(await fs.readFile(f.file, 'utf8'))).achievements)[0];
   assert.equal(state.solo.progress['hidden-core'], 10, 'counters stop at target');
 });
 
@@ -294,20 +300,21 @@ test('permanent counters reject ineligible profiles and never borrow another pla
   award(f, r);await f.board.flush();
   const own = response();f.board.collection({ method: 'GET', headers: { cookie } }, own, f.registry);
   assert.equal(JSON.parse(own.body).progress.coop['bond-yan'], undefined);
-  const states = Object.values(JSON.parse(await fs.readFile(f.file, 'utf8')).achievements);
+  const states = Object.values(boardIn(JSON.parse(await fs.readFile(f.file, 'utf8'))).achievements);
   assert.equal(states.filter(s => s.coop.progress['bond-yan'] === 1).length, 1);
 });
 
 test('counter progress deduplicates after restart and invalid progress recovers its valid backup', async t => {
   const f = await fixture(t);const cookie = await f.bind('a');const r = settlement(['a']);award(f, r);await f.board.flush();
   const prior = JSON.parse(await fs.readFile(f.file, 'utf8'));
-  const id = Object.keys(prior.achievements)[0];prior.achievements[id].solo.progress['hidden-core'] = -1;
+  const bucket = boardIn(prior);
+  const id = Object.keys(bucket.achievements)[0];bucket.achievements[id].solo.progress['hidden-core'] = -1;
   await fs.writeFile(f.file, JSON.stringify(prior));
   const board = await createDailyChallengeBoard({ file: f.file, now: () => time, log: { error() {}, info() {} } });
   const res = response();await board.handle({ method: 'GET', headers: { cookie, authorization: `Bearer ${f.sessions.get('a').token}` } }, res, f.registry);
   assert.deepEqual(board.record(f.room, r, f.registry, proofFor(['a'], { runId: resultIds.get(r) })), {});
   await board.flush();const saved = JSON.parse(await fs.readFile(f.file, 'utf8'));
-  assert.equal(saved.achievements[id].solo.progress['hidden-core'], 1);
+  assert.equal(boardIn(saved).achievements[id].solo.progress['hidden-core'], 1);
 });
 
 test('real Match settlement adds personal unlock notices before sending, and never grants a spectator award', async t => {
@@ -361,7 +368,7 @@ test('real HTTP and lobby settlement hook: only server results score; POST is re
     server.lobby.onMatchEnd(room, ctx, settlement([welcome.playerId]));
     server.lobby.onMatchEnd(room, ctx, settlement([welcome.playerId]));
   } finally { server.lobby.disposeMatchCtx = originalDispose;server.lobby.disposeRoom = originalRoomDispose; }
-  const board = await (await fetch(url, { headers: { cookie } })).json();
+  const board = await (await fetch(url + '?version=' + STORE_VERSION, { headers: { cookie } })).json();
   assert.equal(board.self.points, 300);
   assert.equal(board.rows.length, 1);
   assert.equal(board.rows[0].name, 'DailyDoctor');
@@ -372,9 +379,9 @@ test('real HTTP and lobby settlement hook: only server results score; POST is re
     body: JSON.stringify({ recoveryCode: exported.recoveryCode }) });
   assert.equal(restored.status, 200);
   const restoredCookie = restored.headers.get('set-cookie').split(';')[0];
-  const recovered = await (await fetch(url, { headers: { cookie: restoredCookie } })).json();
+  const recovered = await (await fetch(url + '?version=' + STORE_VERSION, { headers: { cookie: restoredCookie } })).json();
   assert.equal(recovered.self.points, 300);
-  const collection = await (await fetch(server.url + '/api/achievements', { headers: { cookie: restoredCookie } })).json();
+  const collection = await (await fetch(server.url + '/api/achievements?version=' + STORE_VERSION, { headers: { cookie: restoredCookie } })).json();
   assert.deepEqual(Object.keys(collection.unlocked.solo), ['ultimate-clear']);
   assert.equal(collection.progress.solo['hidden-core'], 1);
   const sharedRecovery = await (await fetch(url + '/identity', { headers: { cookie: restoredCookie } })).json();
@@ -431,12 +438,12 @@ test('rules-3 migration preserves identity, scores, dates, unfinished counts, de
   for (let i = 0; i < 5; i++) award(f, structuredClone(r));
   await f.board.flush();
   const old = JSON.parse(await fs.readFile(f.file, 'utf8'));old.rules = 3;delete old.rotationStart;
-  const state = Object.values(old.achievements)[0].solo;
+  const state = Object.values(boardIn(old).achievements)[0].solo;
   delete state.progress['clear-ten'];delete state.progress['clear-thirty'];delete state.daily;
   await fs.writeFile(f.file, JSON.stringify(old));
   const migrated = await createDailyChallengeBoard({ file: f.file, now: () => time });await migrated.flush();
-  const next = JSON.parse(await fs.readFile(f.file, 'utf8')), after = Object.values(next.achievements)[0].solo;
-  assert.equal(next.secret, old.secret);assert.deepEqual(next.days, old.days);
+  const next = JSON.parse(await fs.readFile(f.file, 'utf8')), after = Object.values(boardIn(next).achievements)[0].solo;
+  assert.equal(next.secret, old.secret);assert.deepEqual(boardIn(next).days, boardIn(old).days);
   assert.deepEqual(after.unlocked, state.unlocked);assert.deepEqual(after.recent, state.recent);
   for (const [id,n] of Object.entries(state.progress)) assert.equal(after.progress[id],n);
   assert.equal(after.progress['clear-ten'],5);assert.equal(after.progress['clear-thirty'],5);
@@ -453,10 +460,10 @@ test('cross-midnight settlement uses server start day, stores daily medals and t
   const result = settlement(['a']);result.players[0].bonds = [{bondId:'yanShip',count:9,tier:3,active:true}];
   award(f, result, f.room, { startedAt: start });await f.board.flush();
   const saved = JSON.parse(await fs.readFile(f.file,'utf8'));
-  assert.equal(Object.keys(saved.days)[0], '2026-10-21');
-  assert.equal(Object.values(saved.days['2026-10-21'].solo)[0].completed.length,3);
+  assert.equal(Object.keys(boardIn(saved).days)[0], '2026-10-21');
+  assert.equal(Object.values(boardIn(saved).days['2026-10-21'].solo)[0].completed.length,3);
   assert.equal(f.board.snapshot().rows[0].points,300, 'cross-midnight points remain on the cumulative board');
-  assert.ok(Object.values(saved.achievements)[0].solo.daily['core-yanShip']);
+  assert.ok(Object.values(boardIn(saved).achievements)[0].solo.daily['core-yanShip']);
   const res=response();await f.board.handle({ method:'GET',url:'/?ranking=0',headers:{cookie} },res,f.registry);
   const body=JSON.parse(res.body);assert.deepEqual(body.rows,[]);assert.equal(body.preview.length,7);
 });
@@ -468,8 +475,52 @@ test('collection meta medals unlock once from all covenant chapters, separately 
     const awards=award(f,r);
     if(i===4) { assert.ok(awards.a.some(a=>a.id==='all-core'));assert.ok(awards.a.some(a=>a.id==='all-covenants')); }
   }
-  await f.board.flush();const state=Object.values(JSON.parse(await fs.readFile(f.file,'utf8')).achievements)[0];
+  await f.board.flush();const state=Object.values(boardIn(JSON.parse(await fs.readFile(f.file,'utf8'))).achievements)[0];
   assert.equal(state.solo.progress['all-covenants'],23);assert.equal(state.coop,undefined);
+});
+
+test('规程·序列Ⅰ 的结算记进自己的版本桶，第二期下半原样保留，读数按版本取', async t => {
+  const REG = 'act3autochess@V3_1';
+  const f = await fixture(t, { defaultVersion: REG, enabledVersions: ['act2autochess', REG] });
+  const cookie = await f.bind('a');
+  const regRoom = { ...f.room, version: REG };
+  // 二期房间不带版本（Match 对默认版本写 null），规程房间带自己的 id
+  assert.deepEqual(award(f, settlement(['a']), regRoom).a.map(a => a.id), ['ultimate-clear']);
+  assert.deepEqual(award(f, settlement(['a']), f.room).a.map(a => a.id), ['ultimate-clear'], '两个版本各自记账，互不去重');
+  await f.board.flush();
+  const saved = JSON.parse(await fs.readFile(f.file, 'utf8'));
+  assert.deepEqual(Object.keys(saved.boards).sort(), ['act2autochess', REG], '各版本一张表');
+  assert.equal(boardIn(saved).totals.solo[Object.keys(boardIn(saved).totals.solo)[0]].points, 300);
+  assert.equal(saved.boards[REG].totals.solo[Object.keys(saved.boards[REG].totals.solo)[0]].points, 300);
+  // 读数：不带参数看大厅默认（规程），带 version 看指定版本
+  const today = async (query = '') => {
+    const res = response();
+    await f.board.handle({ method: 'GET', url: `/${query}`, headers: { cookie } }, res, f.registry);
+    return JSON.parse(res.body);
+  };
+  const def = await today();
+  assert.equal(def.version, REG);assert.equal(def.versionLabel, '规程·序列Ⅰ');
+  assert.equal(def.self.points, 300);assert.equal(def.versions.length, 2);
+  const old = await today('?version=act2autochess');
+  assert.equal(old.version, 'act2autochess');assert.equal(old.versionLabel, '第二期下半');assert.equal(old.self.points, 300);
+  // 收藏册同样按版本取，规程局不动二期的章
+  const regCollection = response();
+  await f.board.collection({ method: 'GET', url: `/?version=${encodeURIComponent(REG)}`, headers: { cookie } }, regCollection, f.registry);
+  const oldCollection = response();
+  await f.board.collection({ method: 'GET', url: '/?version=act2autochess', headers: { cookie } }, oldCollection, f.registry);
+  assert.deepEqual(Object.keys(JSON.parse(regCollection.body).unlocked.solo), ['ultimate-clear']);
+  assert.deepEqual(Object.keys(JSON.parse(oldCollection.body).unlocked.solo), ['ultimate-clear']);
+  // 未注册的版本一律拒收；跨版本身份仍然共享
+  assert.equal(f.board.record({ ...f.room, version: 'act9autochess@V9_9' }, settlement(['a']), f.registry, proofFor(['a'])), undefined);
+  await f.board.flush();
+  const after = JSON.parse(await fs.readFile(f.file, 'utf8'));
+  assert.deepEqual(Object.keys(after.boards).sort(), ['act2autochess', REG]);
+  // 身份合并跨版本一起搬
+  await f.bind('b');
+  assert.equal(await f.board.mergeIdentities(f.board.identityOf({ headers: { cookie } }), f.board.identityOf({ headers: { cookie: await f.bind('b') } })), true);
+  await f.board.flush();
+  const merged = JSON.parse(await fs.readFile(f.file, 'utf8'));
+  assert.equal(Object.keys(merged.boards[REG].achievements).length, 1);
 });
 
 test('unknown future rules fail closed without clearing or rewriting player data', async t => {
@@ -485,6 +536,6 @@ test('durable recovery receipt prevents awards after the short recent-run list h
  const f=await fixture(t);await f.bind('a');const first=settlement(['a']);first.players[0].bonds=[{bondId:'yanShip',active:true,count:6,tier:2}];
  const proof=proofFor(['a'],{durableRecovery:true});f.board.record(f.room,first,f.registry,proof);
  for(let i=0;i<35;i++)f.board.record(f.room,settlement(['a']),f.registry,proofFor(['a'],{durableRecovery:true}));await f.board.flush();
- const before=JSON.parse(await fs.readFile(f.file,'utf8'));assert.equal(Object.values(before.achievements)[0].solo.progress['bond-yan'],1);
- assert.deepEqual(f.board.record(f.room,first,f.registry,proof),{});await f.board.flush();const after=JSON.parse(await fs.readFile(f.file,'utf8'));assert.equal(Object.values(after.achievements)[0].solo.progress['bond-yan'],1);
+ const before=JSON.parse(await fs.readFile(f.file,'utf8'));assert.equal(Object.values(boardIn(before).achievements)[0].solo.progress['bond-yan'],1);
+ assert.deepEqual(f.board.record(f.room,first,f.registry,proof),{});await f.board.flush();const after=JSON.parse(await fs.readFile(f.file,'utf8'));assert.equal(Object.values(boardIn(after).achievements)[0].solo.progress['bond-yan'],1);
 });

@@ -205,7 +205,9 @@ export async function startServer(opts = {}) {
   });
   const dailyBoard = opts.dailyChallenges === false || (opts.port === 0 && !opts.dailyChallenges) ? null
     : await createDailyChallengeBoard({ file: opts.dailyChallenges?.file || path.join(ROOT, 'runtime', 'daily-challenges.json'),
-      legacyFile: opts.dailyChallenges?.file ? null : path.join(ROOT, '.cache', 'daily-challenges.json'), log });
+      legacyFile: opts.dailyChallenges?.file ? null : path.join(ROOT, '.cache', 'daily-challenges.json'), log,
+      // 日榜/永久成就按官方版本分桶：读取默认看大厅默认版本（规程·序列Ⅰ），可选版本就是服务器启用的那些。
+      defaultVersion: versionCfg.default, enabledVersions: versions.ids });
   lobby.dailyBoard = dailyBoard;
   if (opts.recovery || (opts.recovery !== false && process.env.SP_MATCH_RECOVERY === '1')) {
     const store = await openRecoveryStore(opts.recovery?.file || path.join(ROOT, 'runtime', 'matches.sqlite'));
