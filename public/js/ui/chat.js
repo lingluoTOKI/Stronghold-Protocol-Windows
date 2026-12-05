@@ -28,8 +28,8 @@ export function ensureChatCss(doc = globalThis.document) {
   const style = doc.createElement('style');
   style.id = STYLE_ID;
   style.textContent = [
-    /* 触发按钮外观直接沿用官方 .ewheel__btn（在 game.css / emotes.css 中），这里只补定位与未读点；
-       与左下角「交流」按钮合并，玩家无感知，不再与官方表情轮盘并列 */
+    /* 触发按钮复用 .gm__gear（左下角那排设置/玩法说明/全屏的同一个类，样式在 game.css），因此与它们等宽等高、
+       同吃主题底板槽；这里只补定位与未读点。文字走 aria-label + title，不再渲染可见标签 */
     '.chat-dock{position:relative;display:flex;align-items:flex-end;}',
     '.chat-dock__btn{position:relative;}',
     '.chat-dock__badge{position:absolute;top:-.05rem;right:-.05rem;min-width:.18rem;height:.18rem;padding:0 .04rem;background:var(--danger,#ff5d5d);color:#fff;font-family:var(--font-mono,ui-monospace,monospace);font-size:max(.11rem,9px);font-weight:700;line-height:1.15;text-align:center;box-shadow:0 0 0 2px rgba(6,9,7,.92);}',
@@ -289,10 +289,11 @@ export function ChatDock({ open, onToggle, disabled = false }) {
 
   return html`
     <div class="chat-dock">
-      <button type="button" class=${cx('ewheel__btn', 'chat-dock__btn', open && 'is-on')}
-        aria-expanded=${open ? 'true' : 'false'} aria-haspopup="dialog" disabled=${disabled}
+      <button type="button" class=${cx('gm__gear', 'chat-dock__btn', open && 'is-on')}
+        aria-expanded=${open ? 'true' : 'false'} aria-haspopup="dialog" aria-label=${t('房间聊天 / 交流')}
+        disabled=${disabled}
         onClick=${() => onToggle(!open)} title=${t('房间聊天 / 交流')}>
-        <${GIcon} name="emote" /><span class="ewheel__label">${t('交流')}</span>
+        <${GIcon} name="emote" />
         ${!open && unread > 0 ? html`<span class="chat-dock__badge">${unread > 99 ? '99+' : unread}</span>` : null}
       </button>
 

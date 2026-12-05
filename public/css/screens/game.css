@@ -820,15 +820,13 @@
 }
 .gm__gear .icon { width: .28rem; height: .28rem; }
 .gm__gear:hover { color: var(--mint-400); border-color: var(--mint-700); }
-/* the 交流 button becomes the same .56rem square as the gear beside it (owner, 2026-12-05 「这个框会有问题」): the
-   official .ewheel__btn bar is 1.51rem wide and left-aligns its label, so in this row it read as a long box with a
-   blank right half. The word stays for screen readers and the hover title (chat.js), the unread badge keeps the
-   corner (chat.js .chat-dock__badge). The open chat panel is unaffected. */
-.gm__corner .chat-dock__btn { width: .56rem; min-width: 0; height: .56rem; padding: 0; gap: 0; justify-content: center; }
-.gm__corner .chat-dock__btn .icon { width: .28rem; height: .28rem; }
-.gm__corner .chat-dock__btn .ewheel__label {
-  position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
-}
+/* 交流按钮直接复用 .gm__gear（2026-12-05 二次修，前一版只压了外框数字）：它原来挂的是官方 .ewheel__btn ——
+   min-width 1.51rem / padding 0 .2rem 0 .14rem / font-size .18rem / 图标走 1em，即使把 box 压到 .56rem，
+   外框和图标还是比旁边的齿轮小一圈（实测截图 ≈ 0.64 倍）。现在它与 设置/玩法说明/全屏 是同一个类同一套规则，
+   尺寸、图标 .28rem、主题底板槽（ui-theme.css 的 .gm__corner .gm__gear）、禁用态全部天然一致；
+   文字只保留 aria-label + title 悬浮提示，不再渲染 .ewheel__label。 */
+.gm__corner .chat-dock__btn.is-on { color: var(--mint-400); border-color: var(--mint-700); }
+.gm__corner .chat-dock__btn:disabled { opacity: .5; cursor: not-allowed; }
 
 .gm__metrics[aria-expanded="true"] { color: var(--mint-400); border-color: var(--mint-700); background: var(--mint-900); }
 
