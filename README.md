@@ -258,6 +258,24 @@ npm start          # 启动服务器：http://localhost:3000
 - 素材下载优先使用 GitHub，失败时自动改用 jsDelivr 镜像。
 - `npm run doctor`（即 `node tools/doctor.mjs`）可以随时诊断：Node 版本、素材是否完整、端口占用、局域网地址和防火墙。
 
+### 本仓库不含美术素材（clone 后必须先拉素材）
+
+这个改编版仓库只放代码、数据清单和文档。**美术、音频、主题包都不在 git 里**（`.gitignore` 已排除），
+所以 clone 完直接 `npm start` 能开服，但干员立绘、场景、语音、表情全是占位样式。缺的东西和补法：
+
+| 内容 | 本机实测 | 怎么补 |
+|---|---|---|
+| `public/assets/`（全部游戏素材） | ≈45,500 文件 / 2.3 GB | `npm run assets`（`tools/vendor.mjs` + `tools/fetch-assets.mjs` + 重注入官方皮肤） |
+| `public/assets.zip`（离线素材包） | ≈781 MB | 素材拉齐后 `node tools/package.mjs` |
+| `data/local-assets.json`（本地素材清单） | ≈389 KB | `npm run assets` 或从同版本整合包复制 |
+| `public/assets/local/themes/ac_s_closur/`（可露希尔主题包） | 482 文件 / 13 MB | 从官方 0.4.2 主题包解压到该路径，再 `node tools/sync-theme-group.mjs` 同步进清单 |
+
+补充说明：
+
+- `npm install` 的 `postinstall` 只把 pixi / preact / three 复制到 `public/vendor`，**不下载素材**；素材靠 `npm run assets`。
+- `npm run skins` 是单独重跑「官方皮肤注入」（223 名干员 / 345 套皮肤，写进 `data/assets.json` 的 2,742 条 `/assets/local/` 路径）。
+- 素材是 `git pull` 拉不到的部分，换机器、重装、重建服务器时都要单独同步一次，判断是否齐全用 `node tools/audit-asset-files.mjs`。
+
 ### 系统要求
 
 | 项目 | 要求 |
