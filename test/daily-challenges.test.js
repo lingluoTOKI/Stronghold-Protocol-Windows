@@ -479,7 +479,7 @@ test('collection meta medals unlock once from all covenant chapters, separately 
   assert.equal(state.solo.progress['all-covenants'],23);assert.equal(state.coop,undefined);
 });
 
-test('规程·序列Ⅰ 的结算记进自己的版本桶，第二期下半原样保留，读数按版本取', async t => {
+test('规程（第三期上半）的结算记进自己的版本桶，第二期下半原样保留，读数按版本取', async t => {
   const REG = 'act3autochess@V3_1';
   const f = await fixture(t, { defaultVersion: REG, enabledVersions: ['act2autochess', REG] });
   const cookie = await f.bind('a');
@@ -499,7 +499,7 @@ test('规程·序列Ⅰ 的结算记进自己的版本桶，第二期下半原�
     return JSON.parse(res.body);
   };
   const def = await today();
-  assert.equal(def.version, REG);assert.equal(def.versionLabel, '规程·序列Ⅰ');
+  assert.equal(def.version, REG);assert.equal(def.versionLabel, '第三期上半');// 上游 0.4.2 起 V3_1 改名「第三期上半」，V3_1_1 是「第三期下半」
   assert.equal(def.self.points, 300);assert.equal(def.versions.length, 2);
   const old = await today('?version=act2autochess');
   assert.equal(old.version, 'act2autochess');assert.equal(old.versionLabel, '第二期下半');assert.equal(old.self.points, 300);

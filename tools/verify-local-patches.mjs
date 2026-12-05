@@ -198,16 +198,20 @@ const CHECKS = [
   { group: '19 官方皮肤清单', label: 'assets.json 皮肤模型指向 official-skins', file: 'data/assets.json', pattern: /"skel":"\/assets\/local\/official-skins\/spine\// },
   { group: '19 官方皮肤清单', label: '皮肤区块判定 hasAnySkinChoices', file: 'public/js/ui/skins.js', pattern: /export function hasAnySkinChoices/ },
 
-  // ── 20. 主题盟约环（2026-12-01 补） ───────────────────────────
-  // 主题包的 bondicon 是「环+盘一体」的一张图；规程那边的 mint 环和中心盘（bond.css 的 --bond-frame 两条 ::before）
-  // 优先级更高，会盖住主题环，导致可露希尔主题下盟约那排仍是 mint 绿环。变量挂在 <html> 上，弹窗/本局信息/编队都一样。
-  { group: '20 主题盟约环', label: '主题环变量写到根元素', file: 'public/js/uiTheme.js', pattern: /function applyBondRings/ },
-  { group: '20 主题盟约环', label: 'applyUiTheme 里应用主题环', file: 'public/js/uiTheme.js', pattern: /applyBondRings\(root, pack, key\)/ },
-  { group: '20 主题盟约环', label: '主题环背景优先于规程 mint 环', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite \.bond__core,/ },
-  { group: '20 主题盟约环', label: '主题下只关掉中心盘（分段环保留）', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite \.bond__core::before \{ content: none/ },
-  { group: '20 主题盟约环', label: '分段/进度环原图保留（filter 调色，不遮罩）', file: 'public/css/screens/game-reghud.css', pattern: /filter: var\(--pf-bond-tint/ },
-  { group: '20 主题盟约环', label: '主题色调由 skinLightColor 换算', file: 'public/js/uiTheme.js', pattern: /function bondRingTint/ },
-  { group: '20 主题盟约环', label: '激活图标亮 / 未激活暗', file: 'public/css/screens/game-reghud.css', pattern: /:root\[data-pf-bonds\] \.bond\.is-sprite:not\(\.is-active\) \.bond__icon/ },
+  // ── 20. 主题盟约环与自制界面（0.4.2 起改由上游内部实现） ──────────
+  // 2026-12-01 我们自己的 applyBondRings/bondRingTint 已在 0.4.2 同步时退役（owner 2026-12-05：完全走上游）：
+  // 上游 shared/uiTheme.js 的 ownUiTint 把薄荷图按 skinLightColor 算成 CSS filter（--sp-own-tint），
+  // bond.css 在 html[data-sp-match] 下作用于全部盟约圆盘；规程顶部那排用主题自己的 bg_active/bg_inactive。
+  // 这一组改为「上游机制还在」的守卫，防止下次同步把它们整段取旧。
+  { group: '20 主题盟约环', label: '上游 ownUiTint（由 skinLightColor 算 filter）', file: 'shared/uiTheme.js', pattern: /export function ownUiTint/ },
+  { group: '20 主题盟约环', label: '对局内盟约圆盘按主题调色', file: 'public/css/screens/bond.css', pattern: /html\[data-sp-match\] \.bond\.is-sprite \.bond__disc::before,/ },
+  { group: '20 主题盟约环', label: '调色用 --sp-own-tint 变量', file: 'public/css/screens/bond.css', pattern: /filter: var\(--sp-own-tint, none\)/ },
+  { group: '20 主题盟约环', label: '规程顶部用主题自己的环图', file: 'public/js/screens/game.js', pattern: /'--pf-bond-on'/ },
+  // 2026-12-05：上游 0.4.2 的 .gm__bonds--pf 四条规则曾被误当旧自研层删掉，规程盟约环退回薄荷六边形底图（用户截图）。
+  { group: '20 主题盟约环', label: '规程盟约环穿上主题的 bg_active/bg_inactive', file: 'public/css/screens/game-reghud.css', pattern: /\.gm__bonds--pf \.bond__core \{ background: var\(--pf-bond-off\)/ },
+  { group: '20 主题盟约环', label: '主题颜色令牌层（data-sp-color）', file: 'public/css/ui-theme.css', pattern: /html\[data-sp-color~="skinLight"\]/ },
+  { group: '20 主题盟约环', label: '自制界面的六个主题槽', file: 'public/js/ui/ownUi.js', pattern: /'own_dialog', 'own_panel', 'own_team_row', 'own_avatar_frame', 'own_side_button', 'own_menu_button'/ },
+  { group: '20 主题盟约环', label: '设置项 themeOwnUi（自制界面跟随主题）', file: 'public/js/ui/gameLogic/settings.js', pattern: /themeOwnUi: true/ },
 
   // ── 21. 官方主题配色（2026-12-01 补） ─────────────────────────
   // 主题包的 theme.json 只抽了图和预制，colors 是空的，颜色令牌（skinLightColor / bondColor / bondIconColor …）全没生效。

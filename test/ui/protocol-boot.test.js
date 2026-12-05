@@ -158,3 +158,14 @@ test('boot art is bounded to two pending requests and loaded only once', async (
   boot.preloadBootArt();
   assert.equal(started.length, 8, 'completed preload is reused');
 });
+
+test('规程 loading covers the viewport on any aspect; the art keeps its ratio (#1028)', () => {
+  const css = read('public/css/screens/protocol-boot.css');
+  assert.match(css, /\.rload \{[^}]*background: #050505/);
+  assert.match(css, /\.pboot--reg\.is-loading \.rload \{ position: fixed; inset: 0; z-index: 2; \}/);
+  assert.match(css, /\.rload__art \{[^}]*width: 100%; height: 100%;[^}]*object-fit: contain; object-position: center/);
+  assert.match(css, /\.rload__art \{[^}]*max-width: none; max-height: none/);
+  assert.match(css, /\.rload__text \{[^}]*left: 50%; top: 50%; transform: translate\(-50%, -50%\)/);
+  assert.doesNotMatch(css, /!important/);
+  assert.doesNotMatch(css, /:has\(/);
+});

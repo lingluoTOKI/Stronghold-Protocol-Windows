@@ -5,7 +5,7 @@
 >
 > 用法：复制下面 `✂` 分隔线之间的全部内容，发给接手的 AI；它缺上下文时再去读交接文档。
 >
-> 最后更新：**2026-12-01**（基线对齐上游 `v0.4.1` = `3af8a386`，合并提交 `d31a3fbbd`，已上线并推 `origin/main`；独有功能 **16 项**、校验器 **97 项**）
+> 最后更新：**2026-12-05**（基线对齐上游 `v0.4.2` = `41776f6cc`，分支 `sync/upstream-20261204`；独有功能 **16 项**，其中第 13、16 项自 0.4.2 起改由上游实现，校验器仍 **97 项**）
 
 ---
 
@@ -16,7 +16,7 @@
 **仓库与路径**
 
 - 改编版工作目录（就在这里改）：`F:\github\Stronghold-Protocol\sp-clean-Stronghold-Protocol`
-- 当前活跃分支 `sync/upstream-20261125`，HEAD `2460aefe`，`package.json` = **0.4.0**
+- 当前活跃分支 `sync/upstream-20261204`，基线 `v0.4.2`，`package.json` = **0.4.2**
 - 官服上游：`https://github.com/sganggs/Stronghold-Protocol`，**分支 `dev`**（不要拉 `master`）
 - 我的远程 origin：`https://github.com/lingluoTOKI/Stronghold-Protocol-Windows.git`
 - 两个 remote 都已配好，`git fetch upstream dev` 直连成功，**不需要镜像**；失败时才退回 `git -c http.sslVerify=false fetch https://ghfast.top/https://github.com/sganggs/Stronghold-Protocol.git dev`（ghfast.top 不通换 gh-proxy.com）
@@ -65,11 +65,11 @@
     - 八个落点：`shared/protocol.js` `'room.setAnnounceGroup': { on: isBool }`（**漏这里客户端直接被 `BAD_MSG` 拒**）→ `server/lobby.js` `this.announceGroup = false` / `toState()` 的 `this.announceGroup === true ? { announceGroup: true } : {}` / `setAnnounceGroup()` / dispatch 的 `case 'room.setAnnounceGroup'` → `server/http/routes.js` `/api/admin/rooms` 的 `announceGroup: r.announceGroup === true` → `public/js/screens/room.js` 的 `announceGroupOption()` + `AnnounceGroupToggle` + `RoomOptions` 两个 prop → 四个语言包的 `播报到 QQ 群` 与提示文案。
     - 语义：默认关（默认 `room.state` 不变，打开时才带 `announceGroup: true`）、solo 房 `BAD_TARGET`、房主专属、开局后 `ROOM_STARTED`、改完**不重置他人 ready**。
     - 测试 `test/lobby-announce-group.test.js`（5 项）与校验器第 15 组（8 项）都在，**别删**。
-13. **可露希尔主题语音（2026-12-01 补，官方语音被提取器漏掉）**：`ac_s_closur/theme.json` 的 `voice` 原为空 `{}`，**不是官方没配音**，而是官方语音在客户端 `audio/theme/ac_s_closur/CN_0xx.wav`，`tools/local-extract/autochess_themes.py` 只找 `voice_cn/<theme>.ab` 与 `audio/autochess_skin_se/<theme>.ab`，`audio/theme/` 这条路径从没扫过（上游 `docs/THEMES.md` 那句"可露希尔 publishes none"是 `[ASSUMED]`，猜错了）。
-    - 素材来源：`F:\github\Stronghold-Protocol\ac-ui-share-20261112`（2026-11-12 可露希尔 UI 分享包），`assets/audio/theme/ac_s_closur/CN_001–CN_014、CN_017–CN_021` 共 19 条 wav，其 `themes/closure/js/ui/acClosureVoice.js` 带完整触发点表。
-    - 我们的落点：19 条转 mp3（96k 单声道，服务器 ffmpeg）放 `public/assets/local/themes/ac_s_closur/voice/cn_0xx.mp3`；`theme.json` 的 `voice` 填 13 个 `AUTOCHESS_*` 键，**编号与 `ac_n_iron` 完全同号同义**（001-003 开局 / 004-005 无伤休整 / 006-007 掉血 / 008 领袖 / 009 隐秘 / 010-011 同干员 / 012-013 买入 / 014+017 升级 / 018 倒计时 / 019 三连 / 020 盟约 / 021 冻结）；`data/local-assets.json` 的 `themes/ac_s_closur` 组必须补 19 条 `AudioClip`，**漏了清单主题页拿不到 URL**。
-    - 校验器第 17 组（3 项）把关；`data/local-assets.json` 或主题目录被整份取 theirs 时会 FAIL。
-    - **同一主题的预览图也错过**：`ac_s_closur/preview.webp` 曾与 `thumb.webp` 是同一个文件（512×512 方图），「更换主题」左侧因此糊成一团、上下留黑。官方三张图分开：`thumbnail_ac_s_closur` 284×114 / `skin_pre_closur` 923×562 / `background_pre_closur` 1039×487，都在客户端 `ui/autochess/[uc]autochessouter.ab`（热更新那份更新），用 `python tools/local-extract/closur-art.py` 取，再 `node tools/patch-closur-voice.mjs --art-from <目录>` 换进主题包。判断有没有错：`preview.webp` 与 `thumb.webp` 的 SHA256 相同就是错的。
+13. **主题语音（2026-12-01 补；2026-12-05 起改由上游实现）**：0.4.2 的上游提取器已经支持 4 个语种（`voice_cn/<id>.ab` + `voice/<id>.ab` 日文 + `voice_en` + `voice_kr`），写到 `voice/`、`voice/<dub>/`，并把 `voiceLangs`（dub → 触发点 → 文件）写进 `theme.json`；播放时按「设置 → 声音 → 语音语言」选 dub（`themeVoiceDub` / `themeVoiceLines`）。我们 2026-12-01 手工补的那套（19 条 mp3 + 13 个 `AUTOCHESS_*` 键 + `tools/patch-closur-voice.mjs`）**已退役**，只在重抽前临时保留。
+    - 现状：本机主题包仍是旧的 19 条 `voice/cn_0xx.mp3`、没有 `voiceLangs`；上游会走 `derivedVoiceLangs()` 的兼容路径，中文照常播，日文暂时没有。
+    - 重抽命令（需要 12 月更新后的官方客户端；§37.417 已支持带哈希的包名）：`python tools/local-extract/autochess_themes.py --themes <客户端路径> --out <输出目录>`，然后按 `docs/THEMES.md` 导入；抽完核对 `voice/` ≥19 条、`voice/jp/` ≥19 条、`theme.json.voiceLangs` 存在、`sprites/` 340 张。
+    - 校验器第 17 组（3 项）仍查 `data/local-assets.json` 里的 19 条 AudioClip 与主题目录；`data/local-assets.json` 或主题目录被整份取 theirs 时会 FAIL。
+    - **同一主题的预览图也错过**：`ac_s_closur/preview.webp` 曾与 `thumb.webp` 是同一个文件（512×512 方图），「更换主题」左侧因此糊成一团、上下留黑。官方三张图分开：`thumbnail_ac_s_closur` 284×114 / `skin_pre_closur` 923×562 / `background_pre_closur` 1039×487，都在客户端 `ui/autochess/[uc]autochessouter.ab`（热更新那份更新），用 `python tools/local-extract/closur-art.py` 取。判断有没有错：`preview.webp` 与 `thumb.webp` 的 SHA256 相同就是错的。
 
 14. **每日挑战 / 永久成就按官方版本分账（2026-12-01 补）**：这两页是**我们自己加的功能**，但上游 `server/dailyChallenges.js` 的记账门禁写死成 `room.version !== DEFAULT_VERSION`，也就是**只收第二期下半（`act2autochess`）的结算**；大厅默认早已是规程·序列Ⅰ（`act3autochess@V3_1`），于是规程局打完既不上榜也不发成就，界面看起来"内容还停在二期"。
     - 存储改成 v5：`{ version:5, rules:DAILY_VERSION, secret, rotationStart, recoveryReceipts, boards: { <版本 id>: { days, totals, achievements } } }`，各版本一张表，互不混排；二期旧数据整体落进 `boards['act2autochess']`（页面显示「第二期下半」）。迁移在 `load()` 里内联做（v4 顶层三张表 → 桶），动文件前留 `<file>.pre-seasons` 备份。
@@ -85,17 +85,18 @@
     - 部署：`data/assets.json` 是启动时读进内存的（`server/http/assetViews.js` 的视图），换文件后**必须重启 `stronghold`** 才生效。
     - 校验器第 19 组（4 项）把关；`data/assets.json` 被整份取 theirs 时会 FAIL。
 
-16. **可露希尔主题的盟约环与官方配色（2026-12-01 补）**：主题包 `themes/ac_s_closur` 的 `theme.json` 只抽了图和预制，`colors` 一直是空 `{}`，于是主题的**颜色令牌一个都没生效**（`skinLightColor`/`skinDarkColor`/`bondColor`/`bondIconColor`/`chessNameColor`/sale/destroy/`countdownHintColor` 等），商店强调色、倒计时、卡面字色、盟约图案全按内置 mint 走；同时顶栏盟约圆盘一直显示规程的 mint 环，看不到主题的环。
+16. **官方主题配色表（2026-12-01 补；盟约环部分 2026-12-05 起改由上游实现）**：主题包 `themes/ac_s_closur` 的 `theme.json` 只抽了图和预制，`colors` 一直是空 `{}`，于是主题的**颜色令牌一个都没生效**（`skinLightColor`/`skinDarkColor`/`bondColor`/`bondIconColor`/`chessNameColor`/sale/destroy/`countdownHintColor` 等）。0.4.2 的上游已经把这些令牌接成 `data-sp-color` → `--sp-c-*`（`public/css/ui-theme.css`），所以**只要 `theme.json.colors` 有值就生效**，这一项从"改代码"退化成"保数据"。
     - 配色来源：**不在 UI 包（`[uc]ac_s_closur.ab` 里只有 `skin_config`/`effect_preview_config` 两个 TextAsset，没有颜色）**，而在 `.cache/gamedata@<pin>/excel/activity_table.json` → `autoChessData.skinColorDataDict['ac_s_closur']`（14 个键）。抽出来的三套官方配色留档在 `tools/assets/official-theme-colors.json`（`public/assets` 被 `.gitignore` 排除，主题包本身不进仓库）。
-    - 盟约环机制：`public/js/uiTheme.js` 的 `applyBondRings()` 在选主题时把 `--pf-bond-on/off`、`--pf-bond-tint` 和 `data-pf-bonds` 写到 `<html>`（官方预置组从 `data/local-assets.json` 取，导入包从 `pack.group` 取），CSS 用 `:root[data-pf-bonds] …` 覆盖**所有** bond 圆盘（顶栏、盟约弹窗标题、本局信息、队伍面板、编队页），换回内置主题会先清干净。
-    - **两个坑，改的时候别踩**：①`--bond-frame` 不是装饰，它的分段就是「离第一档还差几人」的进度，用 `content: none` 关掉提示就没了；②它的已亮/未亮段**轮廓相同、只差亮度**，用 `mask` 单色填充会把分段抹平（1/2 也显示成满环），只能保留原图 + `filter: var(--pf-bond-tint)` 调色（`bondRingTint()` 按薄荷 160° 算 hue-rotate）。
-    - 校验器第 20 组（5 项）+ 第 21 组（3 项）把关；`public/js/uiTheme.js`、`public/css/screens/game-reghud.css` 被整份取 theirs 时会 FAIL。
+    - **盟约圆盘自 0.4.2 起走上游**：`shared/uiTheme.js` 的 `ownUiTint()` 把薄荷图按 `skinLightColor` 算成 CSS filter 写成 `--sp-own-tint`，`public/css/screens/bond.css` 在 `html[data-sp-match]` 下作用于 `.bond__disc::before` 与 `.bond__core::before`（顶栏、盟约弹窗、本局信息、队伍面板、编队页全覆盖）；规程顶部那排直接用主题包自己的 `bg_active`/`bg_inactive`（`game.js` 写 `--pf-bond-on/off`）。**我们自己的 `applyBondRings()` / `bondRingTint()` / `data-pf-bonds` 已删除**，别再往回加——加了会和上游 `data-sp-match` 那套打架。
+    - 代价（owner 2026-12-05 知情并选择）：上游只区分「到没到第一档」（`is-empty-progress` 灰度）与「激活/未激活」，**不表达 1/2、3/5 这种按层数的分段提示**；原来那条按层数着色的 `--bond-frame` 规则随之退场。
+    - 校验器第 20 组（7 项，已改写为守卫上游机制：`ownUiTint`、`data-sp-match`、`--sp-own-tint`、`--pf-bond-on`、`data-sp-color`、`OWN_UI_SLOTS`、`themeOwnUi`）+ 第 21 组（3 项配色）把关；`shared/uiTheme.js`、`public/css/screens/bond.css`、`public/css/ui-theme.css` 被整份取旧版时会 FAIL。
 
 **执行流程（一步步来，每步给我看结果）**
 
 0. **先满足前置条件 A/B/C**，确认 `git status --porcelain` 只剩可忽略项。
 1. `git fetch upstream dev`，记录上游最新 commit；用 `git merge-base --is-ancestor <上游最新> HEAD` 和 `git log --oneline HEAD..<上游最新>` 确认**哪些是上游新 commit**（同步前先告诉我数量和标题）。**不要拉 master。**
-   - 2026-12-01 基线：`upstream/v0.4.1` = `3af8a386`（= `upstream/dev`），本地已合入（合并提交 `d31a3fbbd`，`origin/main` = `5b3bd2679`），**零遗漏**。下次同步从 0 个待合提交起步。
+   - 2026-12-05 基线：`v0.4.2` = `41776f6cc`（上游 `dev` 已到 `8c3c66960`，那是 0.4.3 的活儿，不拉），本地分支 `sync/upstream-20261204` 已合入，**零遗漏**。下次同步从 0 个待合提交起步。
+   - 上一次：2026-12-01 对齐 `v0.4.1` = `3af8a386`（合并提交 `d31a3fbbd`）。
    - **自动同步脚本**（Windows 本机，在仓库根执行）：
      - 只看有没有更新：`pwsh -NoProfile -File deploy\auto-sync-upstream.ps1 -DryRun`
      - 同步到新分支并自检（冲突即停、不自动解）：`pwsh -NoProfile -File deploy\auto-sync-upstream.ps1`
@@ -106,11 +107,12 @@
 3. 合入上游（merge 或按 commit cherry-pick）。**先打备份标签**（`git tag -f pre-sync-<版本> HEAD`），建议 `git merge --no-commit --no-ff <上游最新>` 先看冲突面。逐文件解决：
    - `server/sim/**`、`tools/**`、`public/js/render/**`、官方数据 → 采用上游，再把独有钩子接上；
    - 独有文件（`chat.js`、`openingBans.js`、`monitor.html`/`monitor.js`、`announcements*`、`server/http/proxy.js`、launcher/打包脚本、3 个 bat）→ 保留本地；
-   - 交叠文件 → 以上游新逻辑为底，把 15 项补丁重新合入。
+   - 交叠文件 → 以上游新逻辑为底，把 16 项补丁重新合入（第 13、16 项自 0.4.2 起已改由上游实现，只需保数据、别加代码）。
    - 实操提示：冲突多半是**双方各自新增**（`.gitignore` 各加一条、`protocol.js` 各加消息名），**两边都保留**，不要二选一。
    - 解决完必须全局搜残留：`git grep -n -E "^(<<<<<<<|>>>>>>>)"`（应为空）。**只 `git add` 不等于解干净。**
    - **自动合并 ≠ 没被吞**：两边改同一文件不同区域时 Git 会静默合并，可能把钩子挤掉。每个交叠文件都要人工确认「上游新逻辑」和「我的钩子」都在（`gamedata.js` 我的 BAN 与上游新方法并存、`phases.js` 我的信标与上游 `bossPairs` 并存）。
-4. 上游若改了数据结构/字段，运行 `node tools/build-data.mjs --version "act3autochess@V3_1"` 重建 `data/**`，再确认独有数值（deployCap=8、BAN）与 **44 键 stages** 都还在。**重建后若 `git status` 无 diff，说明数据结构没变，不必提交 data**；另注意 `data/**` 应与上游逐字节一致（`git diff --stat upstream/dev HEAD -- data/` 应为空）。
+4. 上游若改了数据结构/字段，运行 `node tools/build-data.mjs --version "act3autochess@V3_1_1"` 重建 `data/**`，再确认独有数值（deployCap=8、BAN）还在。**重建后若 `git status` 无 diff，说明数据结构没变，不必提交 data**；`data/**` 应与上游逐字节一致（`git diff --stat v0.4.2 HEAD -- data/` 只应剩 `data/assets.json` 的皮肤注入）。
+   - Boss 关卡地形（第 11 项的 h07/h08 遍历）：**2026-12-05 起维持与上游一致（12 键）**，`tools/build-data.mjs` 里那段 TEMP 补丁不再启用，别在重建后偷偷把 44 键弄回来。
 5. **美术资源不入库**：`public/assets/**`、`public/fonts/**`、`public/vendor/**`、`data/local-assets.json`、`data/local-fx.json`、`runtime/` 在 `.gitignore` 内，属于部署/本地资源，**不要提交、不要删**。
    - 例外：`data/assets.json` **不在 `.gitignore` 且被跟踪**，merge 时按上游版本处理。
    - 3D 棋盘靠 `data/local-assets.json` + `public/assets/local/`；0.3.0 起官方战斗特效靠 `data/local-fx.json` + `public/assets/local/fx/`（缺失会静默回退 2D 原版特效、没有橙色栏杆）。

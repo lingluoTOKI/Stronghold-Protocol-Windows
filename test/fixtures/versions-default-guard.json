@@ -42,7 +42,10 @@
       "cs": "<vanilla cs>",
       "family": "covenant",
       "label": "第二期下半",
-      "roomModes": ["solo", "coop"]
+      "roomModes": [
+        "solo",
+        "coop"
+      ]
     },
     {
       "id": "act2autochess@V2_1",
@@ -69,15 +72,36 @@
       "cs": "<cs:act1autochess@V1_1>",
       "family": "covenant",
       "label": "第一期上半",
-      "roomModes": ["solo", "coop"]
+      "roomModes": [
+        "solo",
+        "coop"
+      ]
     },
     {
       "id": "act3autochess@V3_1",
       "cs": "<cs:act3autochess@V3_1>",
       "family": "regulation",
-      "label": "规程·序列Ⅰ",
-      "roomModes": ["solo", "coop"],
-      "i18n": ["en"],
+      "label": "第三期上半",
+      "roomModes": [
+        "solo",
+        "coop"
+      ],
+      "i18n": [
+        "en"
+      ]
+    },
+    {
+      "id": "act3autochess@V3_1_1",
+      "cs": "<cs:act3autochess@V3_1_1>",
+      "family": "regulation",
+      "label": "第三期下半",
+      "roomModes": [
+        "solo",
+        "coop"
+      ],
+      "i18n": [
+        "en"
+      ],
       "default": true
     }
   ]
